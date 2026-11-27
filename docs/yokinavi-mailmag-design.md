@@ -11,7 +11,7 @@
 
 ### 1.1 目的
 
-容器なび（yo-ki-navi.com）のメールマガジンおよび特集ページのHTML生成を、初心者でも運用できるWebアプリとして構築する。商品画像の自動取得、AI活用によるバナー/ヘッダー画像生成支援、メール配信サービス（Cunote）への連携を一気通貫で実現する。
+容器なび（youki-navi.com）のメールマガジンおよび特集ページのHTML生成を、初心者でも運用できるWebアプリとして構築する。商品画像の自動取得、AI活用によるバナー/ヘッダー画像生成支援、メール配信サービス（Cunote）への連携を一気通貫で実現する。
 
 ### 1.2 スコープ
 
@@ -219,13 +219,13 @@
 │                                                              │
 │  商品1                                                       │
 │  ┌──────────────────────────────────┐ ┌──────┐             │
-│  │ https://yo-ki-navi.com/product... │ │ 取得  │             │
+│  │ https://youki-navi.com/product... │ │ 取得  │             │
 │  └──────────────────────────────────┘ └──────┘             │
 │  → 商品名: DLV麺丼18（73）  画像: ✅ S3アップ済               │
 │                                                              │
 │  商品2                                                       │
 │  ┌──────────────────────────────────┐ ┌──────┐             │
-│  │ https://yo-ki-navi.com/product... │ │ 取得  │             │
+│  │ https://youki-navi.com/product... │ │ 取得  │             │
 │  └──────────────────────────────────┘ └──────┘             │
 │  → 取得中...                                                 │
 │                                                              │
@@ -540,7 +540,7 @@ users (既存/SCOS)
 **リクエスト例:**
 ```json
 {
-  "product_url": "https://yo-ki-navi.com/product.php?id=2415",
+  "product_url": "https://youki-navi.com/product.php?id=2415",
   "auto_upload_s3": true
 }
 ```
@@ -549,7 +549,7 @@ users (既存/SCOS)
 ```json
 {
   "product_name": "DLV麺丼18（73）",
-  "original_image_url": "https://yo-ki-navi.com/uploads/images/fpco/deli/dlvmen/dlv-men.jpg",
+  "original_image_url": "https://youki-navi.com/uploads/images/fpco/deli/dlvmen/dlv-men.jpg",
   "s3_image_url": "https://s3.ap-northeast-1.amazonaws.com/bucket/products/2415_dlv-men.jpg"
 }
 ```
@@ -634,7 +634,7 @@ URL: product.php?id=XXXX → IDをファイル名に利用
 
 ### 6.1 対象サイト
 
-容器なび（https://yo-ki-navi.com）- Bカートベース
+容器なび（https://youki-navi.com）- Bカートベース
 
 ### 6.2 取得方式
 

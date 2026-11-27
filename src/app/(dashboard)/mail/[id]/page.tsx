@@ -416,7 +416,7 @@ export default function MailCampaignPage({ params }: { params: Promise<{ id: str
                       {busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin" /> : mode === 'schedule' ? <CalendarClock className="h-4 w-4" /> : <Send className="h-4 w-4" />}
                       {mode === 'schedule' ? '予約する' : `${c.recipient_count?.toLocaleString() ?? ''}件に送信する`}
                     </Button>
-                    {!liveSendEnabled && <p className="text-xs font-medium text-amber-700 dark:text-amber-400">本配信は準備中です。送信ドメイン（mail.yo-ki-navi.com）の認証が済んだら押せるようになります。テスト配信は使えます。</p>}
+                    {!liveSendEnabled && <p className="text-xs font-medium text-amber-700 dark:text-amber-400">本配信は準備中です。送信ドメイン（mail.youki-navi.com）の認証が済んだら押せるようになります。テスト配信は使えます。</p>}
                     {liveSendEnabled && c.status === 'draft' && <p className="text-xs text-muted-foreground">先にテスト配信をしてください。</p>}
                   </>
                 )}

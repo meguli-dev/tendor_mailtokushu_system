@@ -107,7 +107,7 @@ export default function MailSettingsPage() {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="from-email">差出人アドレス</Label>
-            <Input id="from-email" value={fromEmail} placeholder={data.envFromEmail ?? 'news@mail.yo-ki-navi.com'} onChange={(e) => setFromEmail(e.target.value)} />
+            <Input id="from-email" value={fromEmail} placeholder={data.envFromEmail ?? 'news@mail.youki-navi.com'} onChange={(e) => setFromEmail(e.target.value)} />
             {!fromEmail && <p className="text-xs text-muted-foreground">空欄のときは {data.envFromEmail ?? '（未設定）'} を使います。</p>}
           </div>
           <div className="space-y-1.5">

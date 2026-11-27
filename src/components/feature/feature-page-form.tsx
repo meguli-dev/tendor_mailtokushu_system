@@ -234,6 +234,7 @@ export function FeaturePageForm({ featurePage }: FeaturePageFormProps) {
       const data = await res.json()
       setPickupProducts(prev => prev.map(p => p.id === itemId ? {
         ...p,
+        product_url: data.product_url || p.product_url,
         product_name: data.product_name || p.product_name,
         product_image_url: data.s3_image_url || data.original_image_url || p.product_image_url,
       } : p))
@@ -946,7 +947,7 @@ export function FeaturePageForm({ featurePage }: FeaturePageFormProps) {
                   <div className="flex gap-2">
                     <Input
                       value={item.product_url}
-                      placeholder="https://yo-ki-navi.com/product.php?id=..."
+                      placeholder="https://youki-navi.com/product.php?id=..."
                       className="flex-1"
                       onChange={(e) => {
                         setPickupProducts(prev => prev.map(p => p.id === item.id ? { ...p, product_url: e.target.value } : p))
@@ -1084,7 +1085,7 @@ export function FeaturePageForm({ featurePage }: FeaturePageFormProps) {
               </div>
               <div className="space-y-2">
                 <Label>リンクURL</Label>
-                <Input value={ctaUrl} onChange={(e) => setCtaUrl(e.target.value)} placeholder="https://yo-ki-navi.com/..." />
+                <Input value={ctaUrl} onChange={(e) => setCtaUrl(e.target.value)} placeholder="https://youki-navi.com/..." />
               </div>
             </CardContent>
           </Card>

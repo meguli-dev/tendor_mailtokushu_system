@@ -1416,7 +1416,7 @@ export function NewsletterForm({ newsletter }: NewsletterFormProps) {
                 <Input
                   value={ctaButtonUrl}
                   onChange={(e) => setCtaButtonUrl(e.target.value)}
-                  placeholder="https://yo-ki-navi.com/..."
+                  placeholder="https://youki-navi.com/..."
                 />
               </div>
             </CardContent>

@@ -1,24 +1,30 @@
 import * as cheerio from 'cheerio'
-import { SCRAPE_SELECTORS, SCRAPE_TIMEOUT_MS, YOKINAVI_BASE_URL } from './constants'
+import { SCRAPE_SELECTORS, SCRAPE_TIMEOUT_MS, YOKINAVI_BASE_URL, YOKINAVI_HOST, toCurrentYokinaviUrl } from './constants'
 
 export interface ScrapedProduct {
   productName: string
   imageUrl: string
   productId: string | null
+  /** 取得に使ったURL（旧ドメインで渡された場合は新ドメインに読み替えたもの） */
+  productUrl: string
 }
 
 export async function scrapeProduct(productUrl: string): Promise<ScrapedProduct> {
-  // Validate URL is from yo-ki-navi
-  const url = new URL(productUrl)
-  if (!url.hostname.includes('yo-ki-navi.com')) {
-    throw new Error('容器なび (yo-ki-navi.com) のURLのみ対応しています')
+  // 旧ドメイン（yo-ki-navi.com）のURLは新ドメインに読み替えてから取得する
+  const normalizedUrl = toCurrentYokinaviUrl(productUrl.trim())
+  const url = new URL(normalizedUrl)
+  if (url.hostname !== YOKINAVI_HOST && url.hostname !== `www.${YOKINAVI_HOST}`) {
+    throw new Error(`容器なび (${YOKINAVI_HOST}) のURLのみ対応しています`)
   }
+  // www付きは証明書が合わないので付けずに取得する
+  url.hostname = YOKINAVI_HOST
+  url.protocol = 'https:'
 
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), SCRAPE_TIMEOUT_MS)
 
   try {
-    const response = await fetch(productUrl, {
+    const response = await fetch(url.toString(), {
       signal: controller.signal,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
@@ -47,11 +53,14 @@ export async function scrapeProduct(productUrl: string): Promise<ScrapedProduct>
     }
 
     // Make absolute URL if relative
-    if (imageUrl.startsWith('/')) {
+    if (imageUrl.startsWith('//')) {
+      imageUrl = `https:${imageUrl}`
+    } else if (imageUrl.startsWith('/')) {
       imageUrl = `${YOKINAVI_BASE_URL}${imageUrl}`
     } else if (!imageUrl.startsWith('http')) {
       imageUrl = `${YOKINAVI_BASE_URL}/${imageUrl}`
     }
+    imageUrl = toCurrentYokinaviUrl(imageUrl)
 
     // Extract product ID from URL
     const productId = url.searchParams.get('id')
@@ -60,6 +69,7 @@ export async function scrapeProduct(productUrl: string): Promise<ScrapedProduct>
       productName,
       imageUrl,
       productId,
+      productUrl: url.toString(),
     }
   } finally {
     clearTimeout(timeout)

@@ -54,6 +54,8 @@ export function ProductInput({ product, index, onUpdate, onRemove, isRanking }: 
 
       const data = await res.json()
       onUpdate(index, {
+        // 旧ドメインのURLを貼った場合はサーバーが新ドメインに読み替えたURLに差し替える
+        ...(data.product_url ? { product_url: data.product_url } : {}),
         product_name: data.product_name,
         product_image_url: data.original_image_url,
         s3_image_url: data.s3_image_url,
@@ -78,7 +80,7 @@ export function ProductInput({ product, index, onUpdate, onRemove, isRanking }: 
               <Input
                 value={product.product_url}
                 onChange={(e) => onUpdate(index, { product_url: e.target.value })}
-                placeholder="https://yo-ki-navi.com/product.php?id=..."
+                placeholder="https://youki-navi.com/product.php?id=..."
                 className="flex-1"
               />
               <Button

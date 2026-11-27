@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { toCurrentYokinaviUrl } from '@/lib/constants'
 import { NextResponse } from 'next/server'
 import type { FeatureTemplateType, FeaturePageDraftData } from '@/types'
 import {
@@ -61,6 +62,9 @@ export async function POST(
       html = buildSimpleHtml(page.title, fields, allProducts, colors)
       break
   }
+
+  // 旧ドメイン（youki-navi.com）のリンク・画像URLを新ドメインに置き換える
+  html = toCurrentYokinaviUrl(html)
 
   await supabase
     .from('feature_pages')

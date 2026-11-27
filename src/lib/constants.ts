@@ -1,7 +1,16 @@
 export const APP_NAME = '容器なび メルマガビルダー'
 export const APP_DESCRIPTION = 'メルマガ・特集ページHTML生成ツール'
 
-export const YOKINAVI_BASE_URL = 'https://yo-ki-navi.com'
+export const YOKINAVI_BASE_URL = 'https://youki-navi.com'
+export const YOKINAVI_HOST = 'youki-navi.com'
+
+// 旧ドメイン（2026-11 に youki-navi.com へ移行。旧ドメインはSSL証明書が無効で接続できない）
+const LEGACY_YOKINAVI_URL_RE = /https?:\/\/(?:www\.)?yo-ki-navi\.com/gi
+
+/** 文字列中の旧ドメインURL（https://yo-ki-navi.com/...）を新ドメインに置き換える。パスはそのまま */
+export function toCurrentYokinaviUrl(text: string): string {
+  return text.replace(LEGACY_YOKINAVI_URL_RE, YOKINAVI_BASE_URL)
+}
 
 export const S3_PATHS = {
   products: 'products',

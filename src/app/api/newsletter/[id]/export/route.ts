@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { toCurrentYokinaviUrl } from '@/lib/constants'
 import { generateNewsletterWithAI } from '@/lib/ai-template'
 import { NextResponse } from 'next/server'
 import type { NewsletterTemplate } from '@/types'
@@ -119,7 +120,7 @@ export async function POST(
   })
 
   try {
-    const html = await generateNewsletterWithAI({
+    const generatedHtml = await generateNewsletterWithAI({
       templateHtml: (template as NewsletterTemplate).html_template,
       theme: newsletter.title,
       subject: subject || newsletter.title,
@@ -136,6 +137,9 @@ export async function POST(
         contentZone: content_zone,
       },
     })
+
+    // 旧ドメイン（youki-navi.com）のリンク・画像URLを新ドメインに置き換える
+    const html = toCurrentYokinaviUrl(generatedHtml)
 
     // Save generated HTML
     await supabase

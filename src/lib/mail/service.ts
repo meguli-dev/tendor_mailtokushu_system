@@ -3,6 +3,7 @@
  * 設計書: 01_Specs/メルマガ配信_Resend実装設計書.md v0.2
  */
 import { createAdminClient } from '@/lib/supabase/admin'
+import { toCurrentYokinaviUrl } from '@/lib/constants'
 import { SFA_OWNER_TENANT_NAME } from '@/lib/sfa/constants'
 import { fetchAllCustomers, fetchViewGroups, updateCustomerMmFlag } from './bcart'
 import { computeAudience, findResubscribed, type AudienceSummary, type SuppressionRow } from './audience'
@@ -137,8 +138,10 @@ export async function createCampaign(input: { newsletter_id: string; html?: stri
   const nl = must(await db().from('newsletters').select('id, title, html_output, draft_data').eq('id', input.newsletter_id).maybeSingle(), 'メルマガの取得') as
     { id: string; title: string; html_output: string | null; draft_data: { formFields?: { subject?: string } } | null } | null
   if (!nl) throw new MailError('メルマガが見つかりません', 404)
-  const html = input.html || nl.html_output
-  if (!html) throw new MailError('メルマガのHTMLがまだ出力されていません')
+  const rawHtml = input.html || nl.html_output
+  if (!rawHtml) throw new MailError('メルマガのHTMLがまだ出力されていません')
+  // 移行前に出力したHTMLに残る旧ドメインURLを新ドメインに置き換えて配信する
+  const html = toCurrentYokinaviUrl(rawHtml)
   const subject = input.subject || nl.draft_data?.formFields?.subject || nl.title
   return must(await db().from('mm_campaigns').insert({
     tenant_id,

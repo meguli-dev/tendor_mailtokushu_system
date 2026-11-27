@@ -48,6 +48,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       product_name: scraped.productName,
+      product_url: scraped.productUrl,
       original_image_url: scraped.imageUrl,
       s3_image_url: s3ImageUrl,
     })
