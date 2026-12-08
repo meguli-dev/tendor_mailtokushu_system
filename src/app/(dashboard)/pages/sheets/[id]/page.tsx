@@ -1,0 +1,375 @@
+'use client'
+
+import { use, useCallback, useEffect, useState } from 'react'
+import { AlertTriangle, ArrowRightLeft, CheckCircle2, Download, Eye, EyeOff, ExternalLink, Loader2, Plus, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { api, Crumbs, fmtDateTime, StatusBadge, Steps, storeLabel, useMe, yen } from '@/components/pages/shared'
+import { FREIGHT_LABEL, SHEET_KINDS, type Freight } from '@/lib/dp/constants'
+import type { Plan } from '@/lib/dp/apply'
+import type { CatalogHit, SheetDetail, SheetLine } from '@/lib/dp/service'
+import { cn } from '@/lib/utils'
+
+const ACTION_LABEL: Record<string, string> = {
+  'sheet.create': '注文表を作成', 'sheet.update': '注文表を変更', 'line.add': '商品を追加', 'line.update': '商品を変更', 'line.remove': '商品を外す',
+  'sheet.hide': 'ページを非表示', 'sheet.show': 'ページを表示', 'sheet.refresh': 'Bカートから取り込み直し', 'sheet.move': '企業を移動',
+  'price.set': '価格を変更', 'apply.ok': 'Bカートに反映', 'apply.partial': '反映（一部失敗）', 'apply.error': '反映失敗',
+}
+const VIA_LABEL: Record<string, string> = { screen: '画面', mcp: 'Claude', gpt: 'GPT', system: '自動' }
+
+export default function SheetPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; fromLabel?: string }> }) {
+  const { id } = use(params)
+  const sp = use(searchParams)
+  // 店舗・商品の画面から来たときの戻り先（/pages/ の中だけ）
+  const from = sp.from?.startsWith('/pages/') ? { href: sp.from, label: sp.fromLabel || '戻る' } : null
+  const fromTab = from?.href.startsWith('/pages/stores') ? { href: '/pages/stores', label: '店舗' } : from?.href.startsWith('/pages/products') ? { href: '/pages/products', label: '商品' } : null
+  const me = useMe()
+  const router = useRouter()
+  const [confirming, setConfirming] = useState<'refresh' | 'delete' | null>(null)
+  const [moving, setMoving] = useState(false)
+  const [s, setS] = useState<SheetDetail | null>(null)
+  const [plan, setPlan] = useState<Plan | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [applying, setApplying] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; message: string; page_url: string | null } | null>(null)
+
+  const load = useCallback(async () => setS(await api<SheetDetail>(`/api/pages/sheets/${id}`)), [id])
+  useEffect(() => { load().catch(() => {}) }, [load])
+
+  /** 中身を変える操作。変えたら確認結果は古くなるので消す */
+  async function act(body: Record<string, unknown>) {
+    try { setS(await api<SheetDetail>(`/api/pages/sheets/${id}`, { method: 'POST', json: body })); setPlan(null); setResult(null) } catch { await load() }
+  }
+  async function patch(body: Record<string, unknown>) {
+    try { setS(await api<SheetDetail>(`/api/pages/sheets/${id}`, { method: 'PATCH', json: body })); setPlan(null); setResult(null) } catch { await load() }
+  }
+
+  async function check() {
+    setChecking(true); setResult(null)
+    try { setPlan(await api<Plan>(`/api/pages/sheets/${id}/preview`)) } catch { /* toast済み */ } finally { setChecking(false) }
+  }
+  async function apply() {
+    if (!plan) return
+    setApplying(true)
+    try {
+      const r = await api<{ ok: boolean; message: string; page_url: string | null }>(`/api/pages/sheets/${id}/apply`, { method: 'POST', json: { token: plan.token } })
+      setResult(r); setPlan(null)
+      if (r.ok) toast.success(r.message)
+      else toast.error(r.message)
+      await load()
+    } catch (e) {
+      if ((e as { status?: number }).status === 409) setPlan(null)
+    } finally { setApplying(false) }
+  }
+
+  if (!s) return <div className="flex justify-center p-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+
+  const def = s.price_lists.find((p) => p.is_default)!
+  const others = s.price_lists.filter((p) => !p.is_default)
+  const active = s.lines.filter((l) => !l.removed_at)
+  const removed = s.lines.filter((l) => l.removed_at)
+  const visible = new Set(s.visible_customer_ids)
+
+  return (
+    <div className="space-y-5">
+      <div className="space-y-1">
+        <Crumbs items={[...(from ? [...(fromTab ? [fromTab] : []), from] : [{ href: '/pages', label: '企業' }]), { href: `/pages/companies/${s.company.id}`, label: s.company.name }, { label: s.name }]} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <EditableText value={s.name} className="text-2xl font-bold" onSave={(name) => patch({ name })} />
+            <StatusBadge status={s.status} />
+            <span className="text-xs text-muted-foreground">{SHEET_KINDS[s.kind].label}</span>
+            {s.bcart_product_id && (
+              <a href={`https://youki-navi.com/product.php?id=${s.bcart_product_id}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-primary hover:underline">
+                Bカートで見る（商品 {s.bcart_product_id}）<ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </div>
+          <Steps current={plan || result ? 3 : 2} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button size="sm" variant="outline" onClick={() => act({ action: 'set_hidden', hidden: !s.hidden })}>
+            {s.hidden ? <><Eye className="h-3.5 w-3.5" />ページを表示に戻す</> : <><EyeOff className="h-3.5 w-3.5" />ページを非表示にする</>}
+          </Button>
+          {s.bcart_product_id && (confirming === 'refresh'
+            ? <span className="flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                中間DBの未反映の変更は消えます。
+                <Button size="sm" variant="outline" onClick={async () => { setConfirming(null); await act({ action: 'refresh' }); toast.success('Bカートの今の内容で取り込み直しました') }}>取り込み直す</Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>やめる</Button>
+              </span>
+            : <Button size="sm" variant="outline" onClick={() => setConfirming('refresh')}><Download className="h-3.5 w-3.5" />Bカートの今の内容で取り込み直す</Button>)}
+          <Button size="sm" variant="outline" onClick={() => setMoving(true)}><ArrowRightLeft className="h-3.5 w-3.5" />別の企業に移す</Button>
+          {!s.bcart_product_id && (confirming === 'delete'
+            ? <span className="flex items-center gap-1 text-xs">この下書きを削除します。
+                <Button size="sm" variant="destructive" onClick={async () => { try { await api(`/api/pages/sheets/${id}`, { method: 'DELETE' }); toast.success('削除しました'); router.push(`/pages/companies/${s.company.id}`) } catch { /* toast済み */ } }}>削除する</Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>やめる</Button>
+              </span>
+            : <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setConfirming('delete')}><Trash2 className="h-3.5 w-3.5" />下書きを削除</Button>)}
+        </div>
+        {s.hidden && <p className="flex items-center gap-2 rounded-md bg-muted p-2 text-sm text-muted-foreground"><EyeOff className="h-4 w-4" />このページは非表示です（反映するとBカートでも非表示になります）。お客様には見えません。</p>}
+      </div>
+      <MoveDialog open={moving} onOpenChange={setMoving} currentCompanyId={s.company.id}
+        onMove={async (companyId) => { await act({ action: 'move', company_id: companyId }); setMoving(false); toast.success('別の企業に移しました') }} />
+
+      {/* 商品と価格 */}
+      <section className="space-y-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold">商品と価格（{active.length}）</h2>
+          <p className="text-xs text-muted-foreground">
+            単価は1個（1枚）あたり・税抜。{others.length > 0 ? `「${others.map((o) => o.name).join('・')}」が空欄の商品は、その店舗も標準の価格になります。` : '店舗で価格が違うときは、企業の画面で価格表を追加します。'}
+          </p>
+        </div>
+        <div className="overflow-x-auto rounded-lg border bg-background">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="px-3 py-2">商品（Bカートのセット名）</th>
+                <th className="px-2 py-2 text-right">入数</th>
+                <th className="px-2 py-2">送料</th>
+                <th className="px-2 py-2 text-right">{def.name}</th>
+                {others.map((p) => <th key={p.id} className="px-2 py-2 text-right">{p.name}</th>)}
+                <th className="w-10" />
+              </tr>
+            </thead>
+            <tbody>
+              {active.map((l) => (
+                <LineRow key={l.id} line={l} lists={[def, ...others]}
+                  onName={(name) => act({ action: 'update_line', line_id: l.id, name })}
+                  onFreight={(freight) => act({ action: 'update_line', line_id: l.id, freight })}
+                  onPrice={(plId, v) => act({ action: 'set_prices', entries: [{ line_id: l.id, prices: { [String(plId)]: v } }] })}
+                  onRemove={() => act({ action: 'remove_line', line_id: l.id })} />
+              ))}
+              {active.length === 0 && <tr><td colSpan={5 + others.length} className="p-4 text-sm text-muted-foreground">下の「商品を追加」で、通常ページの商品を探して追加してください。</td></tr>}
+              {removed.map((l) => (
+                <tr key={l.id} className="border-b bg-muted/30 text-muted-foreground last:border-b-0">
+                  <td className="px-3 py-2 line-through" colSpan={4 + others.length}>{l.name}<span className="ml-2 text-xs no-underline">外した（反映するとBカートで非表示）</span></td>
+                  <td className="px-2"><Button variant="ghost" size="sm" title="戻す" onClick={() => act({ action: 'update_line', line_id: l.id, restore: true })}><RotateCcw className="h-4 w-4" /></Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <ProductSearch onAdd={(set) => act({ action: 'add_lines', items: [{ source_set_id: set.id }] })} />
+      </section>
+
+      {/* 見せる店舗 */}
+      <section className="space-y-2">
+        <h2 className="font-semibold">見せる店舗（{visible.size} / {s.stores.length}）</h2>
+        <div className="flex flex-wrap gap-2 rounded-lg border bg-background p-3">
+          {s.stores.map((st) => {
+            const pl = s.price_lists.find((p) => p.id === st.price_list_id) ?? def
+            return (
+              <label key={st.customer_id} className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1 text-sm', visible.has(st.customer_id) ? 'border-primary/50 bg-primary/5' : 'text-muted-foreground')}>
+                <input type="checkbox" checked={visible.has(st.customer_id)}
+                  onChange={() => patch({ customer_ids: visible.has(st.customer_id) ? s.visible_customer_ids.filter((c) => c !== st.customer_id) : [...s.visible_customer_ids, st.customer_id] })} />
+                {storeLabel(st)}<span className="text-xs text-muted-foreground">{st.customer_id}・{pl.name}</span>
+              </label>
+            )
+          })}
+        </div>
+      </section>
+
+      {/* 反映 */}
+      <section className="space-y-3 rounded-lg border-2 border-primary/30 bg-background p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold">Bカートに反映</h2>
+            <p className="text-xs text-muted-foreground">まず違いを確認します。確認するだけではBカートは変わりません。{s.last_applied_at && `前回の反映: ${fmtDateTime(s.last_applied_at)}`}</p>
+          </div>
+          <Button variant="outline" onClick={check} disabled={checking}>{checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}Bカートとの違いを確認</Button>
+        </div>
+
+        {plan && (
+          <div className="space-y-3">
+            {plan.blocked && <p className="flex items-start gap-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{plan.blocked}</p>}
+            <ul className="space-y-1 text-sm">{plan.summary.map((x, i) => <li key={i} className="rounded bg-muted/50 px-3 py-1.5">{x}</li>)}</ul>
+            {plan.warnings.map((w, i) => <p key={i} className="flex items-start gap-2 text-xs text-amber-700"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{w}</p>)}
+            {plan.store_prices.length > 0 && plan.ops.length > 0 && (
+              <details className="text-sm">
+                <summary className="cursor-pointer text-muted-foreground">店舗ごとに見える単価</summary>
+                <div className="mt-2 overflow-x-auto">
+                  <table className="text-xs">
+                    <thead><tr className="text-left text-muted-foreground"><th className="px-2 py-1">店舗</th><th className="px-2 py-1">価格表</th>{active.map((l) => <th key={l.id} className="max-w-[160px] truncate px-2 py-1">{l.name}</th>)}</tr></thead>
+                    <tbody>
+                      {plan.store_prices.map((sp) => (
+                        <tr key={sp.customer_id} className="border-t">
+                          <td className="px-2 py-1">{sp.name}</td><td className="px-2 py-1">{sp.price_list}</td>
+                          {sp.lines.map((x, i) => <td key={i} className={cn('px-2 py-1 text-right', x.special && 'font-medium text-primary')}>{yen(x.unit_price)}{x.special && '*'}</td>)}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="mt-1 text-xs text-muted-foreground">* はBカートの会員特別価格で出します</p>
+                </div>
+              </details>
+            )}
+            {!plan.blocked && plan.ops.length > 0 && (
+              me?.can_apply
+                ? <Button onClick={apply} disabled={applying}>{applying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}この内容でBカートに反映する</Button>
+                : <p className="text-sm text-muted-foreground">反映は管理者が行います。</p>
+            )}
+          </div>
+        )}
+
+        {result && (
+          <p className={cn('flex flex-wrap items-center gap-2 rounded-md p-3 text-sm', result.ok ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'bg-destructive/10 text-destructive')}>
+            {result.ok ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}{result.message}
+            {result.page_url && <a href={result.page_url} target="_blank" rel="noreferrer" className="underline">Bカートで見る</a>}
+          </p>
+        )}
+      </section>
+
+      {/* 履歴 */}
+      <section className="space-y-2">
+        <h2 className="font-semibold">履歴</h2>
+        <ul className="space-y-1 text-xs text-muted-foreground">
+          {s.events.map((e) => (
+            <li key={e.id}>{fmtDateTime(e.created_at)}　{e.member ?? '-'}（{VIA_LABEL[e.via] ?? e.via}）　{ACTION_LABEL[e.action] ?? e.action}</li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  )
+}
+
+function LineRow({ line, lists, onName, onFreight, onPrice, onRemove }: {
+  line: SheetLine
+  lists: Array<{ id: number; name: string; is_default: boolean }>
+  onName: (v: string) => void
+  onFreight: (v: Freight) => void
+  onPrice: (priceListId: number, v: number | null) => void
+  onRemove: () => void
+}) {
+  return (
+    <tr className="border-b last:border-b-0">
+      <td className="px-3 py-1.5">
+        <EditableText value={line.name} onSave={onName} />
+        <div className="text-xs text-muted-foreground">{line.maker_code}{line.bcart_set_id ? `・セット ${line.bcart_set_id}` : '・未反映'}</div>
+      </td>
+      <td className="px-2 py-1.5 text-right">{line.quantity}</td>
+      <td className="px-2 py-1.5">
+        <select className="rounded border bg-transparent px-1 py-0.5 text-xs" value={line.freight} onChange={(e) => onFreight(e.target.value as Freight)}>
+          {(Object.keys(FREIGHT_LABEL) as Freight[]).map((f) => <option key={f} value={f}>{FREIGHT_LABEL[f]}</option>)}
+        </select>
+      </td>
+      {lists.map((p) => (
+        <td key={p.id} className="px-2 py-1.5 text-right">
+          <PriceInput key={`${p.id}-${line.prices[String(p.id)] ?? ''}`} value={line.prices[String(p.id)]} placeholder={p.is_default ? '必須' : '標準と同じ'}
+            onSave={(v) => { if (p.is_default && v == null) { toast.error('標準の価格は空にできません'); return } onPrice(p.id, v) }} />
+        </td>
+      ))}
+      <td className="px-2 py-1.5"><Button variant="ghost" size="sm" title="外す" onClick={onRemove}><X className="h-4 w-4" /></Button></td>
+    </tr>
+  )
+}
+
+function PriceInput({ value, placeholder, onSave }: { value: number | undefined; placeholder: string; onSave: (v: number | null) => void }) {
+  const [v, setV] = useState(value != null ? String(value) : '')   // 値が変わったら key で作り直す
+  function commit() {
+    const t = v.trim().replace(/[,，円]/g, '').normalize('NFKC')
+    const next = t === '' ? null : Number(t)
+    if (next != null && (!Number.isFinite(next) || next < 0)) { toast.error('単価は数字で入れてください'); setV(value != null ? String(value) : ''); return }
+    if ((next ?? null) === (value ?? null)) return
+    onSave(next)
+  }
+  return (
+    <input inputMode="decimal" className="h-8 w-24 rounded-md border bg-transparent px-2 text-right text-sm" value={v} placeholder={placeholder}
+      onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+  )
+}
+
+function EditableText({ value, onSave, className }: { value: string; onSave: (v: string) => void; className?: string }) {
+  const [editing, setEditing] = useState(false)
+  const [v, setV] = useState(value)
+  if (!editing) return <button type="button" title="クリックで直す" className={cn('text-left hover:underline hover:decoration-dotted', className)} onClick={() => { setV(value); setEditing(true) }}>{value}</button>
+  return (
+    <Input autoFocus className="h-8" value={v} onChange={(e) => setV(e.target.value)}
+      onBlur={() => { setEditing(false); if (v.trim() && v.trim() !== value) onSave(v.trim()) }}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setV(value); setEditing(false) } }} />
+  )
+}
+
+function ProductSearch({ onAdd }: { onAdd: (s: CatalogHit) => Promise<void> }) {
+  const [q, setQ] = useState('')
+  const [hidden, setHidden] = useState(false)
+  const [hits, setHits] = useState<CatalogHit[] | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [adding, setAdding] = useState<number | null>(null)
+
+  async function search() {
+    if (!q.trim()) return
+    setLoading(true)
+    try { setHits(await api<CatalogHit[]>(`/api/pages/search?type=products&q=${encodeURIComponent(q.trim())}${hidden ? '&hidden=1' : ''}`)) } finally { setLoading(false) }
+  }
+
+  return (
+    <div className="space-y-2 rounded-lg border border-dashed p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-1 text-sm font-medium"><Plus className="h-4 w-4" />商品を追加</span>
+        <div className="flex min-w-[240px] flex-1 gap-2">
+          <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search()} placeholder="型番・商品名・メーカー（例: BF-362 ホワイト）" />
+          <Button variant="outline" onClick={search} disabled={loading}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}</Button>
+        </div>
+        <label className="flex items-center gap-1 text-xs text-muted-foreground"><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />非表示の商品も探す</label>
+      </div>
+      {hits && (
+        <div className="max-h-72 overflow-y-auto rounded-md border bg-background">
+          {hits.length === 0 && <p className="p-3 text-sm text-muted-foreground">見つかりませんでした</p>}
+          {hits.map((h) => (
+            <div key={h.id} className="flex items-center gap-3 border-b px-3 py-2 text-sm last:border-b-0">
+              <div className="min-w-0 flex-1">
+                <div className="truncate">{h.name}</div>
+                <div className="text-xs text-muted-foreground">
+                  {h.product_name}・入数 {h.quantity ?? '-'}・通常 {yen(h.unit_price)}{h.maker_code ? `・${h.maker_code}` : ''}
+                  {(h.set_flag !== '表示' || h.product_flag !== '表示') && <span className="ml-1 text-amber-700">（非表示）</span>}
+                </div>
+              </div>
+              <Button size="sm" variant="outline" disabled={adding === h.id} onClick={async () => { setAdding(h.id); try { await onAdd(h) } finally { setAdding(null) } }}>
+                {adding === h.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : '追加'}
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function MoveDialog({ open, onOpenChange, currentCompanyId, onMove }: { open: boolean; onOpenChange: (v: boolean) => void; currentCompanyId: number; onMove: (companyId: number) => Promise<void> }) {
+  const [q, setQ] = useState('')
+  const [hits, setHits] = useState<Array<{ id: number; name: string; store_count: number; sheets: Array<{ name: string }> }> | null>(null)
+  async function search() {
+    if (!q.trim()) return
+    setHits(await api(`/api/pages/companies?q=${encodeURIComponent(q.trim())}`).catch(() => []) as typeof hits)
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>別の企業に移す</DialogTitle>
+          <DialogDescription>取り込みで企業のまとめ方が違っていたときに使います。見せる店舗は移す先の企業にも追加します。元の企業に注文表が無くなると、その企業は消えます。</DialogDescription>
+        </DialogHeader>
+        <div className="flex gap-2">
+          <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search()} placeholder="移す先の企業名・ページ名・店舗名" />
+          <Button variant="outline" onClick={search}><Search className="h-4 w-4" /></Button>
+        </div>
+        <div className="max-h-72 overflow-y-auto">
+          {hits?.filter((h) => h.id !== currentCompanyId).map((h) => (
+            <div key={h.id} className="flex items-center gap-2 border-b py-2 text-sm last:border-b-0">
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">{h.name}</div>
+                <div className="truncate text-xs text-muted-foreground">店舗 {h.store_count}・{h.sheets.map((x) => x.name).join('、')}</div>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => onMove(h.id)}>ここに移す</Button>
+            </div>
+          ))}
+          {hits && hits.filter((h) => h.id !== currentCompanyId).length === 0 && <p className="py-2 text-sm text-muted-foreground">見つかりませんでした</p>}
+        </div>
+        <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>やめる</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
