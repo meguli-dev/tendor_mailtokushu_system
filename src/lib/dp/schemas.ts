@@ -1,0 +1,51 @@
+import { z } from 'zod'
+
+const id = z.number().int().positive()
+const ids = z.array(id).max(500)
+export const priceInput = z.record(z.string(), z.number().nonnegative().nullable())
+  .describe('価格表ID または 価格表名（「標準」など）→ 単価（円、税抜）。null でその価格表の価格を消す')
+const freight = z.enum(['included', 'separate'])
+const kind = z.enum(['page', 'order_page'])
+
+export const createCompanySchema = z.object({
+  name: z.string().trim().min(1, '企業名を入れてください').max(200),
+  note: z.string().max(2000).nullish(),
+  customer_ids: ids.optional(),
+  hq_customer_ids: ids.optional(),
+})
+export const updateCompanySchema = z.object({ name: z.string().trim().min(1).max(200).optional(), note: z.string().max(2000).nullish() })
+
+export const companyActionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('add_stores'), customer_ids: ids.min(1), hq_customer_ids: ids.optional(), price_list_id: id.nullish() }),
+  z.object({ action: z.literal('update_store'), customer_id: id, role: z.enum(['hq', 'store']).optional(), price_list_id: id.nullable().optional() }),
+  z.object({ action: z.literal('remove_store'), customer_id: id }),
+  z.object({ action: z.literal('create_price_list'), name: z.string().trim().min(1).max(50) }),
+  z.object({ action: z.literal('rename_price_list'), price_list_id: id, name: z.string().trim().min(1).max(50) }),
+  z.object({ action: z.literal('delete_price_list'), price_list_id: id }),
+  z.object({ action: z.literal('create_sheet'), name: z.string().trim().max(200).optional(), kind: kind.optional(), customer_ids: ids.optional() }),
+])
+
+export const updateSheetSchema = z.object({ name: z.string().trim().min(1).max(200).optional(), kind: kind.optional(), customer_ids: ids.optional() })
+
+export const addLineItem = z.object({
+  source_set_id: id.describe('元にする通常ページの商品セットID（pages_search_products の id）'),
+  name: z.string().trim().max(255).optional().describe('セット名を変えるとき。省略時は元のセット名'),
+  prices: priceInput.optional(),
+  freight: freight.optional().describe('included=送料込み / separate=送料別（スタッフが運賃行を追加する）。省略時はセット名から推定'),
+  freight_maker: z.string().max(100).nullish(),
+})
+
+export const sheetActionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('add_lines'), items: z.array(addLineItem).min(1).max(100) }),
+  z.object({
+    action: z.literal('update_line'), line_id: id, name: z.string().trim().min(1).max(255).optional(), quantity: z.number().int().positive().optional(),
+    freight: freight.optional(), freight_maker: z.string().max(100).nullish(), sort: z.number().int().optional(), restore: z.boolean().optional(),
+  }),
+  z.object({ action: z.literal('remove_line'), line_id: id }),
+  z.object({ action: z.literal('set_prices'), entries: z.array(z.object({ line_id: id, prices: priceInput })).min(1).max(300) }),
+  z.object({ action: z.literal('set_hidden'), hidden: z.boolean() }),
+  z.object({ action: z.literal('refresh') }),
+  z.object({ action: z.literal('move'), company_id: id }),
+])
+
+export const applySchema = z.object({ token: z.string().min(6) })

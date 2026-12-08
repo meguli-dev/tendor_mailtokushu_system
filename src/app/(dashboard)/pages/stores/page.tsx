@@ -1,0 +1,36 @@
+'use client'
+
+import Link from 'next/link'
+import { SearchBox, Spinner, useSearchList } from '@/components/pages/search-list'
+import { storeLabel } from '@/components/pages/shared'
+import type { listStores } from '@/lib/dp/views'
+
+type Data = Awaited<ReturnType<typeof listStores>>
+
+export default function StoresPage() {
+  const { q, setQ, data, load } = useSearchList<Data>('/api/pages/stores')
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-bold">店舗から探す</h1>
+        <p className="text-sm text-muted-foreground">店舗を選ぶと、その店舗に見えている専用ページと単価が出ます。問い合わせの電話を受けたときなどに使います。</p>
+      </div>
+      <SearchBox q={q} setQ={setQ} onSearch={load} placeholder="店舗名・会員ID・都道府県・企業名で探す" />
+      <div className="rounded-lg border bg-background">
+        {!data && <Spinner />}
+        {data?.stores.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">見つかりませんでした。</p>}
+        {data?.stores.map((s) => (
+          <Link key={s.customer_id} href={`/pages/stores/${s.customer_id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-3 last:border-b-0 hover:bg-muted/40">
+            <div className="min-w-[220px] flex-1">
+              <div className="font-medium">{storeLabel(s)}</div>
+              <div className="text-xs text-muted-foreground">会員 {s.customer_id}{s.pref ? `・${s.pref}` : ''}</div>
+            </div>
+            <div className="max-w-[360px] truncate text-xs text-muted-foreground">{s.companies.map((c) => c.name).join('、') || '企業なし'}</div>
+            <div className="w-24 text-right text-sm">ページ {s.sheet_count}</div>
+          </Link>
+        ))}
+      </div>
+      {data && <p className="text-xs text-muted-foreground">{data.total.toLocaleString()}店舗{data.total > data.stores.length ? `（上位 ${data.stores.length}件を表示。絞り込んでください）` : ''}</p>}
+    </div>
+  )
+}
