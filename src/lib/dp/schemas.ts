@@ -6,6 +6,8 @@ export const priceInput = z.record(z.string(), z.number().nonnegative().nullable
   .describe('価格表ID または 価格表名（「標準」など）→ 単価（円、税抜）。null でその価格表の価格を消す')
 const freight = z.enum(['included', 'separate'])
 const kind = z.enum(['page', 'order_page'])
+/** 商品画像のパス。Bカートにある画像だけ（HTMLに入れるので記号は通さない） */
+const imagePath = z.string().trim().max(255).regex(/^\/[^"'<>\s]+$/, '画像のパスは / で始まるBカートのパスを入れてください')
 
 export const createCompanySchema = z.object({
   name: z.string().trim().min(1, '企業名を入れてください').max(200),
@@ -33,6 +35,7 @@ export const addLineItem = z.object({
   prices: priceInput.optional(),
   freight: freight.optional().describe('included=送料込み / separate=送料別（スタッフが運賃行を追加する）。省略時はセット名から推定'),
   freight_maker: z.string().max(100).nullish(),
+  image: imagePath.nullable().optional().describe('商品画像のパス（/uploads/images/…）。省略時は同じ商品の画像を自動で付ける。null で画像なし'),
 })
 
 export const sheetActionSchema = z.discriminatedUnion('action', [
@@ -40,11 +43,13 @@ export const sheetActionSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('update_line'), line_id: id, name: z.string().trim().min(1).max(255).optional(), quantity: z.number().int().positive().optional(),
     freight: freight.optional(), freight_maker: z.string().max(100).nullish(), sort: z.number().int().optional(), restore: z.boolean().optional(),
+    image: imagePath.nullable().optional(), description: z.string().max(20000).optional(),
   }),
   z.object({ action: z.literal('remove_line'), line_id: id }),
   z.object({ action: z.literal('set_prices'), entries: z.array(z.object({ line_id: id, prices: priceInput })).min(1).max(300) }),
   z.object({ action: z.literal('set_hidden'), hidden: z.boolean() }),
   z.object({ action: z.literal('refresh') }),
+  z.object({ action: z.literal('fix_old_images') }),
   z.object({ action: z.literal('move'), company_id: id }),
 ])
 

@@ -8,13 +8,15 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api, Crumbs, fmtDateTime, StatusBadge, Steps, storeLabel, useMe, yen } from '@/components/pages/shared'
+import { LineImageButton, LineImageDialog } from '@/components/pages/line-image'
+import { hasOldDomain } from '@/lib/dp/images'
 import { FREIGHT_LABEL, SHEET_KINDS, type Freight } from '@/lib/dp/constants'
 import type { Plan } from '@/lib/dp/apply'
 import type { CatalogHit, SheetDetail, SheetLine } from '@/lib/dp/service'
 import { cn } from '@/lib/utils'
 
 const ACTION_LABEL: Record<string, string> = {
-  'sheet.create': '注文表を作成', 'sheet.update': '注文表を変更', 'line.add': '商品を追加', 'line.update': '商品を変更', 'line.remove': '商品を外す',
+  'sheet.create': '注文表を作成', 'sheet.update': '注文表を変更', 'line.add': '商品を追加', 'line.update': '商品を変更（名前・送料・画像など）', 'line.fix_images': '旧ドメインの画像を直す', 'line.remove': '商品を外す',
   'sheet.hide': 'ページを非表示', 'sheet.show': 'ページを表示', 'sheet.refresh': 'Bカートから取り込み直し', 'sheet.move': '企業を移動',
   'price.set': '価格を変更', 'apply.ok': 'Bカートに反映', 'apply.partial': '反映（一部失敗）', 'apply.error': '反映失敗',
 }
@@ -30,6 +32,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
   const router = useRouter()
   const [confirming, setConfirming] = useState<'refresh' | 'delete' | null>(null)
   const [moving, setMoving] = useState(false)
+  const [imgLine, setImgLine] = useState<SheetLine | null>(null)
   const [s, setS] = useState<SheetDetail | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [checking, setChecking] = useState(false)
@@ -72,6 +75,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
   const active = s.lines.filter((l) => !l.removed_at)
   const removed = s.lines.filter((l) => l.removed_at)
   const visible = new Set(s.visible_customer_ids)
+  const oldImages = active.filter((l) => hasOldDomain(l.description)).length
 
   return (
     <div className="space-y-5">
@@ -122,6 +126,13 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
             単価は1個（1枚）あたり・税抜。{others.length > 0 ? `「${others.map((o) => o.name).join('・')}」が空欄の商品は、その店舗も標準の価格になります。` : '店舗で価格が違うときは、企業の画面で価格表を追加します。'}
           </p>
         </div>
+        {oldImages > 0 && (
+          <p className="flex flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm">
+            <AlertTriangle className="h-4 w-4 text-destructive" />
+            {oldImages}件の商品の画像が旧ドメイン（yo-ki-navi.com）で書かれていて、今はBカートで表示されていません。
+            <Button size="sm" variant="outline" onClick={async () => { await act({ action: 'fix_old_images' }); toast.success('画像のパスを直しました。反映するとBカートで表示されます') }}>まとめて直す</Button>
+          </p>
+        )}
         <div className="overflow-x-auto rounded-lg border bg-background">
           <table className="w-full min-w-[640px] text-sm">
             <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
@@ -140,7 +151,8 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
                   onName={(name) => act({ action: 'update_line', line_id: l.id, name })}
                   onFreight={(freight) => act({ action: 'update_line', line_id: l.id, freight })}
                   onPrice={(plId, v) => act({ action: 'set_prices', entries: [{ line_id: l.id, prices: { [String(plId)]: v } }] })}
-                  onRemove={() => act({ action: 'remove_line', line_id: l.id })} />
+                  onRemove={() => act({ action: 'remove_line', line_id: l.id })}
+                  onImage={() => setImgLine(l)} />
               ))}
               {active.length === 0 && <tr><td colSpan={5 + others.length} className="p-4 text-sm text-muted-foreground">下の「商品を追加」で、通常ページの商品を探して追加してください。</td></tr>}
               {removed.map((l) => (
@@ -153,6 +165,10 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
           </table>
         </div>
         <ProductSearch onAdd={(set) => act({ action: 'add_lines', items: [{ source_set_id: set.id }] })} />
+        <p className="text-xs text-muted-foreground">追加した商品には、同じ商品の画像（他の専用ページで使っているもの、無ければ通常品の写真）を自動で付けます。画像を押すと変えられます。</p>
+        <LineImageDialog line={imgLine} onOpenChange={(v) => { if (!v) setImgLine(null) }}
+          onPick={(image) => act({ action: 'update_line', line_id: imgLine!.id, image })}
+          onDescription={(description) => act({ action: 'update_line', line_id: imgLine!.id, description })} />
       </section>
 
       {/* 見せる店舗 */}
@@ -235,19 +251,25 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
   )
 }
 
-function LineRow({ line, lists, onName, onFreight, onPrice, onRemove }: {
+function LineRow({ line, lists, onName, onFreight, onPrice, onRemove, onImage }: {
   line: SheetLine
   lists: Array<{ id: number; name: string; is_default: boolean }>
   onName: (v: string) => void
   onFreight: (v: Freight) => void
   onPrice: (priceListId: number, v: number | null) => void
   onRemove: () => void
+  onImage: () => void
 }) {
   return (
     <tr className="border-b last:border-b-0">
       <td className="px-3 py-1.5">
-        <EditableText value={line.name} onSave={onName} />
-        <div className="text-xs text-muted-foreground">{line.maker_code}{line.bcart_set_id ? `・セット ${line.bcart_set_id}` : '・未反映'}</div>
+        <div className="flex items-center gap-2">
+          <LineImageButton description={line.description} onClick={onImage} />
+          <div className="min-w-0">
+            <EditableText value={line.name} onSave={onName} />
+            <div className="text-xs text-muted-foreground">{line.maker_code}{line.bcart_set_id ? `・セット ${line.bcart_set_id}` : '・未反映'}</div>
+          </div>
+        </div>
       </td>
       <td className="px-2 py-1.5 text-right">{line.quantity}</td>
       <td className="px-2 py-1.5">

@@ -14,6 +14,7 @@ import { ctxOf } from '@/lib/dp/api'
 import { companyForAi, resolvePriceListRef, sheetForAi } from '@/lib/dp/ai'
 import { applyPlan, buildPlan } from '@/lib/dp/apply'
 import { DpError } from '@/lib/dp/errors'
+import { imageCandidatesFor } from '@/lib/dp/image-candidates'
 import { syncCatalog, syncCustomers } from '@/lib/dp/sync'
 import { importExisting, refreshSheet } from '@/lib/dp/importer'
 import { addLineItem, priceInput } from '@/lib/dp/schemas'
@@ -170,12 +171,20 @@ const handler = createMcpHandler(
 
     server.tool(
       'pages_update_line',
-      '商品の行のセット名・入数・送料込み/別・並び順を直す。restore=true で外した行を戻す。',
+      '商品の行のセット名・入数・送料込み/別・並び順・商品画像を直す。restore=true で外した行を戻す。image は pages_image_candidates の path（null で画像を外す）。',
       {
         sheet_id: z.number().int(), line_id: z.number().int(), name: z.string().optional(), quantity: z.number().int().positive().optional(),
         freight: z.enum(['included', 'separate']).optional(), freight_maker: z.string().nullish(), sort: z.number().int().optional(), restore: z.boolean().optional(),
+        image: z.string().regex(/^\/[^"'<>\s]+$/).nullable().optional(),
       },
       async ({ sheet_id, line_id, ...p }) => run(async () => { await updateLine(line_id, p, ctx(), sheet_id); return sheetOut(sheet_id) }),
+    )
+
+    server.tool(
+      'pages_image_candidates',
+      '商品画像の候補。同じ商品の、他の専用ページで使っている画像と通常品の写真を返す。line_id（注文表の行）か set_id（追加する元のセット）を渡す。path を pages_update_line の image や pages_add_products の image に使う。',
+      { line_id: z.number().int().optional(), set_id: z.number().int().optional() },
+      async ({ line_id, set_id }) => run(async () => imageCandidatesFor({ line_id, set_id })),
     )
 
     server.tool(
