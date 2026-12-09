@@ -1,5 +1,6 @@
 /** AI（MCP・GPT）向けに返す形を小さくまとめる。IDと名前と数字だけにして、読み違いを減らす */
 import { FREIGHT_LABEL, SHEET_KINDS } from './constants'
+import { imagesIn } from './images'
 import { DpError } from './errors'
 import { getCompany, type SheetDetail } from './service'
 
@@ -23,6 +24,7 @@ export function sheetForAi(s: SheetDetail) {
     lines: s.lines.filter((l) => !l.removed_at).map((l) => ({
       line_id: l.id, name: l.name, quantity: l.quantity, freight: FREIGHT_LABEL[l.freight], freight_maker: l.freight_maker,
       prices: Object.fromEntries(s.price_lists.filter((p) => l.prices[String(p.id)] != null).map((p) => [p.name, l.prices[String(p.id)]])),
+      image: imagesIn(l.description)[0] ?? null,
       in_bcart: !!l.bcart_set_id,
     })),
     removed_lines: s.lines.filter((l) => l.removed_at).map((l) => ({ line_id: l.id, name: l.name })),

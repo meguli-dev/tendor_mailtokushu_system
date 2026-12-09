@@ -4,7 +4,7 @@ import type { DpCtx } from './errors'
 import type { companyActionSchema, sheetActionSchema } from './schemas'
 import { refreshSheet } from './importer'
 import {
-  addLines, moveSheet, setSheetHidden, addStores, createPriceList, createSheet, deletePriceList, getCompany, getSheet, removeLine, removeStore,
+  addLines, fixOldImages, moveSheet, setSheetHidden, addStores, createPriceList, createSheet, deletePriceList, getCompany, getSheet, removeLine, removeStore,
   renamePriceList, setPrices, updateLine, updateStore,
 } from './service'
 
@@ -24,11 +24,12 @@ export async function runCompanyAction(companyId: number, a: z.infer<typeof comp
 export async function runSheetAction(sheetId: number, a: z.infer<typeof sheetActionSchema>, ctx: DpCtx) {
   switch (a.action) {
     case 'add_lines': return addLines(sheetId, a.items, ctx)
-    case 'update_line': { const { line_id, name, quantity, freight, freight_maker, sort, restore } = a; await updateLine(line_id, { name, quantity, freight, freight_maker, sort, restore }, ctx, sheetId); break }
+    case 'update_line': { const { line_id, name, quantity, freight, freight_maker, sort, restore, image, description } = a; await updateLine(line_id, { name, quantity, freight, freight_maker, sort, restore, image, description }, ctx, sheetId); break }
     case 'remove_line': await removeLine(a.line_id, ctx, sheetId); break
     case 'set_prices': return setPrices(sheetId, a.entries, ctx)
     case 'set_hidden': return setSheetHidden(sheetId, a.hidden, ctx)
     case 'refresh': return refreshSheet(sheetId, ctx)
+    case 'fix_old_images': return fixOldImages(sheetId, ctx)
     case 'move': return moveSheet(sheetId, a.company_id, ctx)
   }
   return getSheet(sheetId)

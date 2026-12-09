@@ -11,6 +11,9 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { FREIGHT_SEPARATE_MARK, type Freight, type SheetKind } from './constants'
 import { DpError, type DpCtx } from './errors'
+import { bcart, type BcartSet } from './bcart'
+import { imageCandidates } from './image-candidates'
+import { fixOldDomain, hasOldDomain, withImage, withoutImage } from './images'
 
 const db = () => createAdminClient()
 
@@ -277,6 +280,7 @@ export interface SheetLine {
   id: number; source_set_id: number | null; name: string; quantity: number; unit: string | null; maker_code: string | null
   shipping_group_id: number; shipping_size: number; tax_type_id: number; freight: Freight; freight_maker: string | null
   sort: number; bcart_set_id: number | null; removed_at: string | null
+  description: string | null       // セットの説明欄（商品画像のHTML）。null = 扱わない
   prices: Record<string, number>   // price_list_id → 単価
 }
 
@@ -285,7 +289,7 @@ export async function getSheet(id: number) {
     SheetHead & { company_id: number; created_at: string; imported_at: string | null }
   const [company, lines, stores, events] = await Promise.all([
     getCompany(sheet.company_id),
-    db().from('dp_sheet_lines').select('id, source_set_id, name, quantity, unit, maker_code, shipping_group_id, shipping_size, tax_type_id, freight, freight_maker, sort, bcart_set_id, removed_at, dp_prices(price_list_id, unit_price)')
+    db().from('dp_sheet_lines').select('id, source_set_id, name, quantity, unit, maker_code, shipping_group_id, shipping_size, tax_type_id, freight, freight_maker, sort, bcart_set_id, removed_at, description, dp_prices(price_list_id, unit_price)')
       .eq('sheet_id', id).order('sort').order('id'),
     db().from('dp_sheet_stores').select('customer_id').eq('sheet_id', id),
     db().from('dp_events').select('id, action, via, detail, created_at, sfa_members(name)').eq('sheet_id', id).order('created_at', { ascending: false }).limit(30),
@@ -346,6 +350,7 @@ async function resolvePriceLists(companyId: number, input: PriceInput | undefine
 export interface AddLineInput {
   source_set_id: number
   name?: string
+  image?: string | null        // 商品画像のパス。省略時は同じ商品の画像を自動で探す。null で画像なし
   prices?: PriceInput          // 省略時は標準 = 通常ページの単価
   freight?: Freight
   freight_maker?: string | null
@@ -362,6 +367,14 @@ export async function addLines(sheetId: number, items: AddLineInput[], ctx: DpCt
   if (missing.length) throw new DpError(`商品セットが見つかりません: ${missing.join(', ')}（商品の取り込みが古い可能性があります）`)
   const { data: last } = await db().from('dp_sheet_lines').select('sort').eq('sheet_id', sheetId).order('sort', { ascending: false }).limit(1)
   let sort = last?.[0]?.sort ?? 0
+  // 商品画像: 指定が無ければ同じ商品の画像を探して付ける（他の専用ページ → 通常品の写真の順）
+  const imageOf = new Map<number, string | null>()
+  for (const it of items) {
+    if (it.image !== undefined) { imageOf.set(it.source_set_id, it.image); continue }
+    if (imageOf.has(it.source_set_id)) continue
+    const s = byId.get(it.source_set_id)!
+    imageOf.set(it.source_set_id, (await imageCandidates({ maker_code: s.maker_code, name: s.name, source_set_id: s.id }))[0]?.path ?? null)
+  }
   const defaultList = must(await db().from('dp_price_lists').select('id').eq('company_id', sheet.company_id).eq('is_default', true).maybeSingle(), '標準価格表') as { id: number }
 
   for (const it of items) {
@@ -372,6 +385,7 @@ export async function addLines(sheetId: number, items: AddLineInput[], ctx: DpCt
       quantity: s.quantity ?? 1, unit: s.unit, maker_code: s.maker_code,
       shipping_group_id: s.shipping_group_id ?? 1, shipping_size: s.shipping_size ?? 0, tax_type_id: s.tax_type_id ?? 1,
       freight, freight_maker: it.freight_maker ?? null, sort: (sort += 10),
+      description: imageOf.get(s.id) ? withImage('', imageOf.get(s.id)!) : null,
     }).select('id').single(), '行の追加') as { id: number }
     const prices = await resolvePriceLists(sheet.company_id, it.prices)
     if (!prices.some(([pl]) => pl === defaultList.id) && s.unit_price != null) prices.push([defaultList.id, Number(s.unit_price)])
@@ -391,13 +405,13 @@ export function lineName(name: string, freight: Freight): string {
 }
 
 async function lineWithSheet(lineId: number, sheetId?: number) {
-  const line = must(await db().from('dp_sheet_lines').select('id, sheet_id, name, freight, bcart_set_id, dp_sheets(company_id)').eq('id', lineId).maybeSingle(), '行') as unknown as
-    { id: number; sheet_id: number; name: string; freight: Freight; bcart_set_id: number | null; dp_sheets: { company_id: number } }
+  const line = must(await db().from('dp_sheet_lines').select('id, sheet_id, name, freight, bcart_set_id, description, dp_sheets(company_id)').eq('id', lineId).maybeSingle(), '行') as unknown as
+    { id: number; sheet_id: number; name: string; freight: Freight; bcart_set_id: number | null; description: string | null; dp_sheets: { company_id: number } }
   if (sheetId !== undefined && line.sheet_id !== sheetId) throw new DpError(`この注文表の行ではありません: ${lineId}`)
   return line
 }
 
-export async function updateLine(lineId: number, patch: { name?: string; quantity?: number; freight?: Freight; freight_maker?: string | null; sort?: number; restore?: boolean }, ctx: DpCtx, sheetId?: number) {
+export async function updateLine(lineId: number, patch: { name?: string; quantity?: number; freight?: Freight; freight_maker?: string | null; sort?: number; restore?: boolean; image?: string | null; description?: string }, ctx: DpCtx, sheetId?: number) {
   const line = await lineWithSheet(lineId, sheetId)
   const freight = patch.freight ?? line.freight
   const fields: Record<string, unknown> = { updated_at: new Date().toISOString() }
@@ -407,9 +421,41 @@ export async function updateLine(lineId: number, patch: { name?: string; quantit
   if (patch.quantity !== undefined) fields.quantity = patch.quantity
   if (patch.sort !== undefined) fields.sort = patch.sort
   if (patch.restore) fields.removed_at = null
+  // 画像: image にパス → 差し替え / null → 外す。description は説明欄のHTMLを丸ごと直すとき
+  if (patch.description !== undefined) fields.description = patch.description
+  else if (patch.image !== undefined) {
+    const cur = await currentDescription(line)
+    fields.description = patch.image ? withImage(cur, patch.image) : withoutImage(cur)
+  }
   await db().from('dp_sheet_lines').update(fields).eq('id', lineId)
   await touchSheet(line.sheet_id)
   await logEvent(ctx, 'line.update', { company_id: line.dp_sheets.company_id, sheet_id: line.sheet_id }, { line_id: lineId, ...patch })
+}
+
+/** 旧ドメイン（yo-ki-navi.com）で書いた画像をパスに直す（中間DBだけ。反映でBカートに出る） */
+export async function fixOldImages(sheetId: number, ctx: DpCtx) {
+  const sheet = must(await db().from('dp_sheets').select('id, company_id').eq('id', sheetId).maybeSingle(), '注文表') as { id: number; company_id: number }
+  const lines = (must(await db().from('dp_sheet_lines').select('id, description').eq('sheet_id', sheetId), '行') as Array<{ id: number; description: string | null }>)
+    .filter((l) => hasOldDomain(l.description))
+  for (const l of lines) await db().from('dp_sheet_lines').update({ description: fixOldDomain(l.description!), updated_at: new Date().toISOString() }).eq('id', l.id)
+  if (lines.length) {
+    await touchSheet(sheetId)
+    await logEvent(ctx, 'line.fix_images', { company_id: sheet.company_id, sheet_id: sheetId }, { lines: lines.map((l) => l.id) })
+  }
+  return getSheet(sheetId)
+}
+
+/** 行の説明欄の今の値。中間DBで扱っていない（null）ときは、Bカートの今の値から始める（画像以外の文章を消さないため） */
+async function currentDescription(line: { description: string | null; bcart_set_id: number | null }): Promise<string> {
+  if (line.description != null) return line.description
+  if (!line.bcart_set_id) return ''
+  try {
+    const j = await bcart<{ product_set?: BcartSet; product_sets?: BcartSet[] }>('GET', `/product_sets/${line.bcart_set_id}`)
+    const live = j.product_set ?? j.product_sets?.[0]
+    if (live) return live.description ?? ''
+  } catch { /* 写しの値を使う */ }
+  const { data } = await db().from('dp_bcart_sets').select('description').eq('id', line.bcart_set_id).maybeSingle()
+  return data?.description ?? ''
 }
 
 /** 行を外す。未反映の行は消し、反映済みの行は「外した」印を付ける（反映時にBカートのセットを非表示にする） */

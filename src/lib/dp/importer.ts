@@ -45,6 +45,7 @@ interface SetLike {
   id: number; name: string; unit_price: number | null; quantity: number | null; unit: string | null; set_flag: string | null
   maker_code: string | null; shipping_group_id: number | null; shipping_size: number | null; tax_type_id: number | null
   special_price: Record<string, BcartSpecialPrice> | null
+  description?: string | null           // 説明欄（専用ページではここに商品画像のHTMLを書いている）
 }
 interface PageLike { id: number; name: string; category_id: number | null; flag: string | null; visible_customer_id: string | null }
 
@@ -106,6 +107,7 @@ async function writePage(sheetId: number, companyId: number, page: PageLike, set
     name: s.name, quantity: s.quantity ?? 1, unit: s.unit || null, maker_code: s.maker_code,
     shipping_group_id: s.shipping_group_id ?? 1, shipping_size: s.shipping_size ?? 0, tax_type_id: s.tax_type_id ?? 1,
     freight: /運賃別/.test(s.name) ? 'separate' : 'included', sort: (i + 1) * 10,
+    description: s.description ?? null,   // null = 扱わない（反映時に送らない）
     removed_at: s.set_flag === '表示' ? null : now, updated_at: now,
   })
   // 行: 既存は更新、無いものはまとめて追加
@@ -152,7 +154,7 @@ export async function importExisting(ctx: DpCtx, opts: { productIds?: number[]; 
   const rows: Array<SetLike & { product_id: number; product_name: string; product_flag: string | null; category_id: number | null; product_visible_customer_id: string | null }> = []
   for (let from = 0; ; from += 1000) {
     let q = db().from('dp_bcart_sets')
-      .select('id, product_id, product_name, product_flag, category_id, product_visible_customer_id, name, unit_price, quantity, unit, set_flag, maker_code, shipping_group_id, shipping_size, tax_type_id, special_price')
+      .select('id, product_id, product_name, product_flag, category_id, product_visible_customer_id, name, unit_price, quantity, unit, set_flag, maker_code, shipping_group_id, shipping_size, tax_type_id, special_price, description')
       .eq('is_dedicated', true).order('id').range(from, from + 999)
     if (opts.productIds?.length) q = q.in('product_id', opts.productIds)
     const { data, error } = await q

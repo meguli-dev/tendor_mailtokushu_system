@@ -4,7 +4,7 @@
  *   正はBカート。反映前の差分はこの写しではなくBカートを直接読む（apply.ts）
  */
 import { createAdminClient } from '@/lib/supabase/admin'
-import { bcartAll, makerCodeOf, type BcartCustomer, type BcartProduct, type BcartSet } from './bcart'
+import { bcartAll, makerCodeOf, productImagesOf, type BcartCustomer, type BcartProduct, type BcartSet } from './bcart'
 import { DEDICATED_CATEGORY_IDS } from './constants'
 
 async function upsertChunks(table: string, rows: Record<string, unknown>[]) {
@@ -33,7 +33,7 @@ export async function syncCustomers() {
   return { customers: list.length }
 }
 
-export function setRow(s: BcartSet, p: Pick<BcartProduct, 'name' | 'flag' | 'category_id' | 'visible_customer_id'> | undefined, now: string) {
+export function setRow(s: BcartSet, p: Pick<BcartProduct, 'name' | 'flag' | 'category_id' | 'visible_customer_id' | 'image' | 'sub_images'> | undefined, now: string) {
   return {
     id: s.id,
     product_id: s.product_id,
@@ -54,12 +54,14 @@ export function setRow(s: BcartSet, p: Pick<BcartProduct, 'name' | 'flag' | 'cat
     tax_type_id: s.tax_type_id,
     stock_flag: s.stock_flag,
     special_price: s.special_price && Object.keys(s.special_price).length ? s.special_price : null,
+    description: s.description ?? null,
+    product_images: productImagesOf(p),
     synced_at: now,
   }
 }
 
 export async function syncCatalog() {
-  const products = await bcartAll<BcartProduct>('products', 'products', { fields: 'id,name,category_id,flag,visible_customer_id' })
+  const products = await bcartAll<BcartProduct>('products', 'products', { fields: 'id,name,category_id,flag,visible_customer_id,image,sub_images' })
   const byId = new Map(products.map((p) => [p.id, p]))
   const sets = await bcartAll<BcartSet>('product_sets', 'product_sets')
   const now = new Date().toISOString()

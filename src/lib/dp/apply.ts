@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { bcart, BcartError, createdId, getProduct, getSetsOfProduct, MAKER_FIELD_ID, type BcartProduct, type BcartSet, type BcartSpecialPrice } from './bcart'
 import { NEW_PAGE_DEFAULTS, SHEET_KINDS } from './constants'
+import { imagesIn } from './images'
 import { DpError, type DpCtx } from './errors'
 import { getSheet, logEvent, type SheetDetail, type SheetLine } from './service'
 import { setRow } from './sync'
@@ -112,6 +113,13 @@ export async function buildPlan(sheetId: number): Promise<Plan> {
     }
   }
   const liveById = new Map(liveSets.map((s) => [s.id, s]))
+  // Bカートで見つからないセットを作り直すときに説明欄を引き継ぐため、写しの説明欄を読んでおく
+  const lostIds = active.filter((l) => l.bcart_set_id && !liveById.has(l.bcart_set_id) && l.description == null).map((l) => l.bcart_set_id!)
+  const copyDesc = new Map<number, string>()
+  if (lostIds.length) {
+    const { data } = await createAdminClient().from('dp_bcart_sets').select('id, description').in('id', lostIds)
+    for (const r of data ?? []) if (r.description) copyDesc.set(r.id, r.description)
+  }
 
   // ---- 商品（ページ） ----
   const kind = SHEET_KINDS[sheet.kind]
@@ -153,15 +161,18 @@ export async function buildPlan(sheetId: number): Promise<Plan> {
     }
     const nSpecial = Object.keys(special).length
     if (!live) {
+      // 説明欄（商品画像）。作り直すときに中間DBで扱っていなければ、元のセットの写しから引き継ぐ
+      const desc = line.description ?? (line.bcart_set_id ? copyDesc.get(line.bcart_set_id) ?? null : null)
       const body: Record<string, unknown> = {
         name: line.name, unit_price: base, quantity: line.quantity, ...(line.unit ? { unit: line.unit } : {}),
         special_price: fullSpecial, shipping_group_id: line.shipping_group_id, shipping_size: line.shipping_size,
         tax_type_id: line.tax_type_id, stock_flag: 1, set_flag: '表示', jodai_type: '非表示',
+        ...(desc ? { description: desc } : {}),
         ...(line.maker_code ? { customs: [{ field_id: MAKER_FIELD_ID, value: line.maker_code }] } : {}),
       }
       ops.push({ op: 'create_set', line_id: line.id, body, ...(line.bcart_set_id ? { replaces: line.bcart_set_id } : {}) })
       if (line.bcart_set_id) warnings.push(`「${line.name}」のセット ${line.bcart_set_id} がBカートに見つからないため、作り直します`)
-      summary.push(`追加: ${line.name}　${yen(base)}${nSpecial ? `（店舗別価格 ${nSpecial}店）` : ''}`)
+      summary.push(`追加: ${line.name}　${yen(base)}${nSpecial ? `（店舗別価格 ${nSpecial}店）` : ''}${imagesIn(desc).length ? '（画像あり）' : '（画像なし）'}`)
       continue
     }
     const body: Record<string, unknown> = {}
@@ -170,6 +181,11 @@ export async function buildPlan(sheetId: number): Promise<Plan> {
     if (!sameNum(live.unit_price, base)) { body.unit_price = base; changes.push(`単価 ${yen(Number(live.unit_price))} → ${yen(base)}`) }
     if ((live.quantity ?? 1) !== line.quantity) { body.quantity = line.quantity; changes.push(`入数 ${live.quantity ?? '-'} → ${line.quantity}`) }
     if (live.set_flag !== '表示') { body.set_flag = '表示'; changes.push('表示に戻す') }
+    if (line.description != null && line.description !== (live.description ?? '')) {
+      body.description = line.description
+      const before = imagesIn(live.description).length, after = imagesIn(line.description).length
+      changes.push(before === after ? (after ? '画像・説明を変更' : '説明を変更') : after ? (before ? '画像を変更' : '画像を付ける') : '画像を外す')
+    }
     if (!sameSpecial(live.special_price, fullSpecial)) {
       body.special_price = fullSpecial
       changes.push(`店舗別価格 ${Object.keys(live.special_price ?? {}).filter((c) => companyIds.has(Number(c))).length}店 → ${nSpecial}店`)

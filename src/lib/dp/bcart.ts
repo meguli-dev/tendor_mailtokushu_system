@@ -70,6 +70,15 @@ export interface BcartProduct {
   flag: string
   visible_customer_id: string | null
   view_group_filter: string | null
+  image?: string | null
+  sub_images?: Record<string, { image?: string | null; caption?: string | null }> | Array<{ image?: string | null; caption?: string | null }> | null
+}
+
+/** 商品の画像パス（メイン＋サブ） */
+export function productImagesOf(p: Pick<BcartProduct, 'image' | 'sub_images'> | undefined): string[] {
+  if (!p) return []
+  const subs = Object.values(p.sub_images ?? {}).map((x) => x?.image).filter((x): x is string => !!x)
+  return [...new Set([p.image, ...subs].filter((x): x is string => !!x && !!x.trim()))]
 }
 
 export interface BcartSet {
@@ -88,6 +97,7 @@ export interface BcartSet {
   stock_flag: number | null
   customs: BcartCustomField[] | null
   visible_customer_id: string | null
+  description: string | null
 }
 
 export interface BcartCustomer {
