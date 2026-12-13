@@ -1,0 +1,17 @@
+{
+  // Cloudflare 版 業務ポータル（並走用。まず workers.dev の仮アドレスだけ）
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tendor-portal",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "supplychain", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "tendor-portal" }],
+  "images": { "binding": "IMAGES" },
+  "triggers": { "crons": ["30 23 * * *", "0 10 * * *"] },
+  "limits": { "cpu_ms": 300000 },
+  "observability": { "enabled": true }
+}

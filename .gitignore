@@ -45,3 +45,8 @@ next-env.d.ts
 
 # Supabase CLI
 supabase/.temp/
+
+# Cloudflare
+.open-next
+.wrangler
+.dev.vars

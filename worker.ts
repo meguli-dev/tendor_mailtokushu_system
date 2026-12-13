@@ -1,0 +1,27 @@
+// Cloudflare 版の入口：OpenNext の Worker に、Cron（Vercel の crons の代わり）を足す
+// @ts-expect-error ビルドで作られる
+import handler from "./.open-next/worker.js";
+
+type Env = { CRON_SECRET?: string; WORKER_SELF_REFERENCE: { fetch(req: Request): Promise<Response> } };
+
+// wrangler.jsonc の triggers.crons と対応（UTC）
+const CRON_ROUTES: Record<string, string> = {
+  "30 23 * * *": "/api/cron/sfa-digest",
+  "0 10 * * *": "/api/cron/chatwork-sync",
+};
+
+export default {
+  fetch: handler.fetch,
+  async scheduled(event: { cron: string }, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
+    const path = CRON_ROUTES[event.cron];
+    if (!path) return;
+    ctx.waitUntil(
+      env.WORKER_SELF_REFERENCE.fetch(
+        new Request(`https://internal${path}`, { headers: { Authorization: `Bearer ${env.CRON_SECRET ?? ""}` } }),
+      ).then(async (r) => console.log("[cron]", path, r.status, (await r.text()).slice(0, 300))),
+    );
+  },
+};
+
+// @ts-expect-error ビルドで作られる
+export { DOQueueHandler, DOShardedTagCache, BucketCachePurge } from "./.open-next/worker.js";

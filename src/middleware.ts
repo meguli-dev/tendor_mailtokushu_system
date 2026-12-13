@@ -1,4 +1,4 @@
-import { createServerClient } from '@supabase/ssr'
+import { userFromRequest } from '@/lib/auth/session'
 import { NextResponse, type NextRequest } from 'next/server'
 
 export async function middleware(request: NextRequest) {
@@ -6,7 +6,7 @@ export async function middleware(request: NextRequest) {
   const p = request.nextUrl.pathname
   if (p.startsWith('/api/mcp') || p.startsWith('/api/gpt') || p.startsWith('/api/sfa/mcp') || p.startsWith('/api/pages/mcp') ||
       p.startsWith('/api/chatwork/webhook') || p.startsWith('/api/line/webhook') || p.startsWith('/api/cron/') ||
-      p.startsWith('/api/mail/unsubscribe') || p.startsWith('/api/mail/webhook') || p.startsWith('/u/')) {
+      p.startsWith('/api/d1') || p.startsWith('/api/mail/unsubscribe') || p.startsWith('/api/mail/webhook') || p.startsWith('/u/')) {
     return NextResponse.next({ request })
   }
 
@@ -15,43 +15,9 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next({ request })
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-
-  if (!supabaseUrl || !supabaseAnonKey) {
-    return NextResponse.next({ request })
-  }
-
-  let supabaseResponse = NextResponse.next({
-    request,
-  })
-
-  const supabase = createServerClient(
-    supabaseUrl,
-    supabaseAnonKey,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll()
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value)
-          )
-          supabaseResponse = NextResponse.next({
-            request,
-          })
-          cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
-          )
-        },
-      },
-    }
-  )
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // Cloudflare 版：Supabase Auth の代わりに Cloudflare Access か合言葉ログインの Cookie
+  const user = await userFromRequest((n) => request.headers.get(n), (n) => request.cookies.get(n)?.value)
+  const supabaseResponse = NextResponse.next({ request })
 
   if (
     !user &&
