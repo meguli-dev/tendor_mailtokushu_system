@@ -11,7 +11,7 @@
   ],
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "tendor-portal" }],
   "images": { "binding": "IMAGES" },
-  // 試験中は定時処理を止めている。切り替え時に ["30 23 * * *", "0 10 * * *"] に戻す
+  // 定時処理なし（SFAは12/13に外した）。メール配信を使い始めるときに mail-dispatch を追加する
   "triggers": { "crons": [] },
   "limits": { "cpu_ms": 300000 },
   "observability": { "enabled": true }

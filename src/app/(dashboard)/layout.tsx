@@ -8,7 +8,7 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode
 }) {
-  // 外部営業（portal_role=sales）にはSFA以外のモジュールを表示しない（アクセス自体はmiddlewareで遮断）
+  // 外部営業（portal_role=sales）にはメンバー画面だけを表示する（アクセス自体はmiddlewareで遮断）
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   const salesOnly = user?.app_metadata?.portal_role === 'sales'

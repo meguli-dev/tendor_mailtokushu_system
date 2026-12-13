@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import { Button } from '@/components/ui/button'
-import { LogOut, Image, LayoutTemplate, Settings, Mail, Newspaper, Calculator, Database, PhoneCall, Send, LayoutList } from 'lucide-react'
+import { LogOut, Image, LayoutTemplate, Settings, Mail, Newspaper, Calculator, Database, Send, LayoutList, Users } from 'lucide-react'
 
 const MODULES = [
   { href: '/', label: 'メルマガビルダー', icon: Mail, match: (p: string) => p === '/' || p.startsWith('/newsletter') || p.startsWith('/banner') },
@@ -11,13 +11,13 @@ const MODULES = [
   { href: '/quote', label: '見積りAI', icon: Calculator, match: (p: string) => p.startsWith('/quote') },
   { href: '/mail', label: 'メール配信', icon: Send, match: (p: string) => p.startsWith('/mail') },
   { href: '/pages', label: '専用ページ', icon: LayoutList, match: (p: string) => p.startsWith('/pages') },
-  { href: '/sfa', label: 'SFA', icon: PhoneCall, match: (p: string) => p.startsWith('/sfa'), sfa: true },
+  { href: '/members', label: 'メンバー', icon: Users, match: (p: string) => p.startsWith('/members'), sales: true },
 ]
 
 export function Header({ salesOnly = false }: { salesOnly?: boolean }) {
   const router = useRouter()
   const pathname = usePathname()
-  const modules = salesOnly ? MODULES.filter((m) => m.sfa) : MODULES
+  const modules = salesOnly ? MODULES.filter((m) => 'sales' in m && m.sales) : MODULES
 
   async function handleLogout() {
     await fetch('/api/auth/logout', { method: 'POST' })
@@ -31,7 +31,7 @@ export function Header({ salesOnly = false }: { salesOnly?: boolean }) {
     <header className="border-b bg-background">
       <div className="container mx-auto flex h-14 items-center justify-between px-4">
         <div className="flex items-center gap-6">
-          <Link href={salesOnly ? '/sfa' : '/'} className="font-bold text-lg">
+          <Link href={salesOnly ? '/members' : '/'} className="font-bold text-lg">
             容器なび 業務ポータル
           </Link>
           <nav className="flex items-center gap-1">

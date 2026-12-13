@@ -1,14 +1,14 @@
 /** 専用ページ 画面APIの共通処理（ログイン中のメンバーを操作者にする） */
 import { NextResponse } from 'next/server'
 import { ZodError, type ZodType } from 'zod'
-import { requireMember, SfaAuthError, type SfaMember } from '@/lib/sfa/member'
+import { requireMember, MemberAuthError, type Member } from '@/lib/members/member'
 import { BcartError } from './bcart'
 import { DpError, type DpCtx } from './errors'
 
-export const ctxOf = (m: SfaMember, via: DpCtx['via'] = 'screen'): DpCtx => ({ memberId: m.id, memberName: m.name, role: m.role, via })
+export const ctxOf = (m: Member, via: DpCtx['via'] = 'screen'): DpCtx => ({ memberId: m.id, memberName: m.name, role: m.role, via })
 
 export function dpErrorResponse(e: unknown) {
-  if (e instanceof DpError || e instanceof SfaAuthError) return NextResponse.json({ error: e.message }, { status: e.status })
+  if (e instanceof DpError || e instanceof MemberAuthError) return NextResponse.json({ error: e.message }, { status: e.status })
   if (e instanceof ZodError) return NextResponse.json({ error: e.issues[0]?.message ?? '入力が不正です' }, { status: 400 })
   if (e instanceof BcartError) return NextResponse.json({ error: e.message }, { status: 502 })
   console.error('[dp api]', e)

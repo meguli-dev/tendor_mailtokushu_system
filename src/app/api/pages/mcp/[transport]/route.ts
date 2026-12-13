@@ -1,7 +1,7 @@
 /**
  * 専用ページ MCPサーバー（Claude のカスタムコネクタ / Claude Code 用）
  *   エンドポイント: /api/pages/mcp/mcp
- *   認証: Authorization: Bearer <個人キー sfa_...>（SFAのメンバー画面で発行。SFAと共通）
+ *   認証: Authorization: Bearer <個人キー sfa_...>（メンバー画面で発行）
  *         YOUKINAVI_MCP_KEY は管理用（SFA_MCP_DEFAULT_MEMBER 扱い）
  *   AIができるのは下書き（中間DB）まで。Bカートへの反映は pages_apply の2段階（確認番号）で、管理者のキーだけ
  *   ロジックは src/lib/dp/* に委譲する（画面と同じ）
@@ -9,7 +9,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createMcpHandler } from 'mcp-handler'
 import { z } from 'zod'
-import { memberFromBearer, type SfaMember } from '@/lib/sfa/member'
+import { memberFromBearer, type Member } from '@/lib/members/member'
 import { ctxOf } from '@/lib/dp/api'
 import { companyForAi, resolvePriceListRef, sheetForAi } from '@/lib/dp/ai'
 import { applyPlan, buildPlan } from '@/lib/dp/apply'
@@ -24,7 +24,7 @@ import {
   deleteSheet, logEvent, moveSheet, searchCatalog, setSheetHidden, storeView, searchCustomers, setPrices, syncStatus, updateLine, updateSheet, updateStore,
 } from '@/lib/dp/service'
 
-const als = new AsyncLocalStorage<SfaMember>()
+const als = new AsyncLocalStorage<Member>()
 const ctx = () => {
   const m = als.getStore()
   if (!m) throw new DpError('認証されていません', 401)

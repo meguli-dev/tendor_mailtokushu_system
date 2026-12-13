@@ -4,7 +4,7 @@
  */
 import { createAdminClient } from '@/lib/supabase/admin'
 import { toCurrentYokinaviUrl } from '@/lib/constants'
-import { SFA_OWNER_TENANT_NAME } from '@/lib/sfa/constants'
+const SFA_OWNER_TENANT_NAME = 'テンドール物流株式会社'
 import { fetchAllCustomers, fetchViewGroups, updateCustomerMmFlag } from './bcart'
 import { computeAudience, findResubscribed, type AudienceSummary, type SuppressionRow } from './audience'
 import { renderForRecipient, DEFAULT_FOOTER_HTML, type RenderSettings } from './render'

@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { CampaignStatusBadge, pct } from '@/components/mail/status-badge'
-import { api, fmtDateTime } from '@/components/sfa/utils'
+import { api, fmtDateTime } from '@/components/common/utils'
 import type { Campaign, CampaignStats } from '@/lib/mail/service'
 
 interface Report {

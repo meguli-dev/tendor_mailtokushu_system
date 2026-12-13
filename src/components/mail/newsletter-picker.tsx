@@ -7,7 +7,7 @@ import { Loader2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CampaignStatusBadge } from '@/components/mail/status-badge'
-import { api, fmtDateTime } from '@/components/sfa/utils'
+import { api, fmtDateTime } from '@/components/common/utils'
 import type { CampaignStatus } from '@/lib/mail/service'
 
 interface SendableNewsletter {

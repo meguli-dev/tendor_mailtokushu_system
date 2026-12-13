@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { api, fmtDateTime } from '@/components/sfa/utils'
+import { api, fmtDateTime } from '@/components/common/utils'
 import type { MailSettings } from '@/lib/mail/service'
 
 interface SettingsResponse {

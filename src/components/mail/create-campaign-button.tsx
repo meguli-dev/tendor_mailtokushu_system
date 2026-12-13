@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { api } from '@/components/sfa/utils'
+import { api } from '@/components/common/utils'
 
 /** メルマガの生成結果から配信を作り、配信画面へ移る */
 export function CreateCampaignButton({ newsletterId, html, subject }: { newsletterId: string; html: string; subject: string }) {

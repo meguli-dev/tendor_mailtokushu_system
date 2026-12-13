@@ -6,8 +6,7 @@ type Env = { CRON_SECRET?: string; WORKER_SELF_REFERENCE: { fetch(req: Request):
 
 // wrangler.jsonc の triggers.crons と対応（UTC）
 const CRON_ROUTES: Record<string, string> = {
-  "30 23 * * *": "/api/cron/sfa-digest",
-  "0 10 * * *": "/api/cron/chatwork-sync",
+  // SFA（朝のまとめ・Chatwork取込・LINE）は12/13に外した。メール配信を使い始めるときは mail-dispatch をここと wrangler.jsonc に追加する
 };
 
 export default {

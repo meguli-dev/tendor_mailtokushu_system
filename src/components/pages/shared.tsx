@@ -6,7 +6,7 @@ import { Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { SheetStatus } from '@/lib/dp/service'
 
-export { api, fmtDateTime, selectClass } from '@/components/sfa/utils'
+export { api, fmtDateTime, selectClass } from '@/components/common/utils'
 
 export const STATUS_LABEL: Record<SheetStatus, string> = { draft: '下書き', applied: '反映済み', changed: '未反映の変更あり' }
 

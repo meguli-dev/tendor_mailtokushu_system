@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { CampaignStatusBadge, pct } from '@/components/mail/status-badge'
 import { NewsletterPicker } from '@/components/mail/newsletter-picker'
-import { api, fmtDateTime } from '@/components/sfa/utils'
+import { api, fmtDateTime } from '@/components/common/utils'
 import type { Campaign, CampaignStats } from '@/lib/mail/service'
 
 type Row = Pick<Campaign, 'id' | 'subject' | 'status' | 'recipient_count' | 'scheduled_at' | 'started_at' | 'completed_at' | 'created_at'> & { stats: CampaignStats | null }

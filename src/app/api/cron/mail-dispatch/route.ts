@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { cronAuthorized } from '@/lib/sfa/cron'
+import { cronAuthorized } from '@/lib/cron'
 import { retryBcartWriteback } from '@/lib/mail/service'
 import { dispatchDue } from '@/lib/mail/worker'
 
