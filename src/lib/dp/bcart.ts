@@ -139,5 +139,8 @@ export function createdId(json: unknown, plural: string, single: string): number
 }
 
 export const MAKER_FIELD_ID = 9
+
+// 在庫表示パターン。既存のセットはすべて 1。入れずに作ると 0 相当になり、管理画面の全項目CSVを取り込み直すときにその行がエラーで止まる
+export const STOCK_VIEW_ID = 1
 export const makerCodeOf = (customs: BcartCustomField[] | null | undefined) =>
   customs?.find((c) => c.field_id === MAKER_FIELD_ID)?.value?.trim() || null

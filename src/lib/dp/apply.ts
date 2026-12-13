@@ -18,7 +18,7 @@
  */
 import { createHash } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { bcart, BcartError, createdId, getProduct, getSetsOfProduct, MAKER_FIELD_ID, type BcartProduct, type BcartSet, type BcartSpecialPrice } from './bcart'
+import { bcart, BcartError, createdId, getProduct, getSetsOfProduct, MAKER_FIELD_ID, STOCK_VIEW_ID, type BcartProduct, type BcartSet, type BcartSpecialPrice } from './bcart'
 import { NEW_PAGE_DEFAULTS, SHEET_KINDS } from './constants'
 import { imagesIn } from './images'
 import { DpError, type DpCtx } from './errors'
@@ -166,7 +166,7 @@ export async function buildPlan(sheetId: number): Promise<Plan> {
       const body: Record<string, unknown> = {
         name: line.name, unit_price: base, quantity: line.quantity, ...(line.unit ? { unit: line.unit } : {}),
         special_price: fullSpecial, shipping_group_id: line.shipping_group_id, shipping_size: line.shipping_size,
-        tax_type_id: line.tax_type_id, stock_flag: 1, set_flag: '表示', jodai_type: '非表示',
+        tax_type_id: line.tax_type_id, stock_flag: 1, stock_view_id: STOCK_VIEW_ID, set_flag: '表示', jodai_type: '非表示',
         ...(desc ? { description: desc } : {}),
         ...(line.maker_code ? { customs: [{ field_id: MAKER_FIELD_ID, value: line.maker_code }] } : {}),
       }
