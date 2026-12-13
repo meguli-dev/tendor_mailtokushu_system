@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CustomerPicker } from '@/components/pages/customer-picker'
+import { RelatedStores } from '@/components/pages/related-stores'
 import { api, Crumbs, EditLink, fmtDateTime, selectClass, StatusBadge, Steps, storeLabel, yen } from '@/components/pages/shared'
 import { SHEET_KINDS, type SheetKind } from '@/lib/dp/constants'
 import type { CustomerHit, getCompany, storeView } from '@/lib/dp/service'
@@ -110,11 +111,13 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
                   </td>
                 </tr>
               ))}
-              {c.stores.length === 0 && <tr><td colSpan={5} className="p-4 text-sm text-muted-foreground">店舗がまだありません</td></tr>}
+              {c.stores.length === 0 && <tr><td colSpan={5} className="p-4 text-sm text-muted-foreground">見せる会員がまだいません</td></tr>}
             </tbody>
           </table>
         </div>
       </section>
+
+      <RelatedStores customerIds={c.stores.map((x) => x.customer_id)} onAdd={(cid) => act({ action: 'add_stores', customer_ids: [cid] }, '会員を追加しました')} />
 
       {/* 価格表 */}
       <section className="space-y-2">

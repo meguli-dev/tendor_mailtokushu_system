@@ -470,3 +470,25 @@ export async function sameOrgCustomerIds(customerIds: number[]): Promise<number[
      ORDER BY l.customer_id LIMIT 500`, ids)
   return rows.map((r) => r.customer_id)
 }
+
+/** その会員たちの会社と、会社にぶら下がる会員・店舗（専用ページの画面で、関連する店舗を並べておく） */
+export async function relatedOf(customerIds: number[]) {
+  const ids = customerIds.slice(0, 80)
+  if (!ids.length) return { orgs: [] }
+  const sub = `SELECT org_id FROM dp_logins WHERE status = 'ok' AND customer_id IN (${ids.map(() => '?').join(',')})`
+  const [members, stores] = await Promise.all([
+    d1All<{ customer_id: number; org_id: number; org_name: string; comp_name: string | null; department: string | null; pref: string | null; gone_at: string | null }>(
+      `SELECT l.customer_id, l.org_id, o.name org_name, c.comp_name, c.department, c.pref, c.gone_at FROM dp_logins l
+       JOIN dp_orgs o ON o.id = l.org_id JOIN dp_bcart_customers c ON c.id = l.customer_id
+       WHERE l.status = 'ok' AND l.org_id IN (${sub}) ORDER BY l.customer_id LIMIT 500`, ids),
+    d1All<{ customer_id: number; name: string }>(`SELECT customer_id, name FROM dp_stores WHERE status = 'ok' AND gone_at IS NULL AND org_id IN (${sub}) ORDER BY name`, ids),
+  ])
+  const storesOf = new Map<number, string[]>()
+  for (const st of stores) (storesOf.get(st.customer_id) ?? storesOf.set(st.customer_id, []).get(st.customer_id)!).push(st.name)
+  const orgs = new Map<number, { id: number; name: string; members: Array<{ customer_id: number; name: string; pref: string | null; gone: boolean; stores: string[] }> }>()
+  for (const m of members) {
+    const o = orgs.get(m.org_id) ?? orgs.set(m.org_id, { id: m.org_id, name: m.org_name, members: [] }).get(m.org_id)!
+    o.members.push({ customer_id: m.customer_id, name: [m.comp_name, m.department].filter(Boolean).join(' ') || `会員 ${m.customer_id}`, pref: m.pref, gone: !!m.gone_at, stores: storesOf.get(m.customer_id) ?? [] })
+  }
+  return { orgs: [...orgs.values()] }
+}
