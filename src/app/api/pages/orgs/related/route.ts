@@ -1,8 +1,17 @@
-import { withDp } from '@/lib/dp/api'
-import { relatedOf } from '@/lib/org/service'
+import { z } from 'zod'
+import { body, idOf, withDp } from '@/lib/dp/api'
+import { relatedOfGroup, setGroupOrg } from '@/lib/org/service'
 
-/** ?customers=会員ID,… → その会員の会社と、同じ会社の会員・店舗 */
+/** ?group=専用ページのグループID → その会社と、会社の会員・店舗 */
 export async function GET(request: Request) {
-  const ids = (new URL(request.url).searchParams.get('customers') ?? '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0)
-  return withDp(() => relatedOf(ids))
+  const group = new URL(request.url).searchParams.get('group') ?? ''
+  return withDp(() => relatedOfGroup(idOf(group)))
+}
+
+/** 専用ページのグループの会社を決める・変える */
+export async function POST(request: Request) {
+  return withDp(async (ctx) => {
+    const v = await body(request, z.object({ group: z.number().int().positive(), org_id: z.number().int().positive() }))
+    return setGroupOrg(ctx, v.group, v.org_id)
+  })
 }

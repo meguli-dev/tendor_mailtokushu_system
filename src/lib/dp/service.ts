@@ -57,16 +57,6 @@ export async function searchCustomers(q: string, limit = 30): Promise<CustomerHi
   return attachCompanies(rows)
 }
 
-/** 会員IDから会員を引く（同じ会社の会員を出すとき） */
-export async function customersByIds(ids: number[]): Promise<CustomerHit[]> {
-  const out: CustomerHit[] = []
-  for (let i = 0; i < ids.length; i += 50) {
-    const rows = must(await db().from('dp_bcart_customers').select('id, comp_name, department, parent_name, pref, tel').in('id', ids.slice(i, i + 50)).order('id'), '会員の取得')
-    out.push(...await attachCompanies(rows))
-  }
-  return out
-}
-
 async function attachCompanies<T extends { id: number }>(rows: T[]): Promise<Array<T & { companies: Array<{ id: number; name: string }> }>> {
   if (!rows.length) return []
   const links = must(await db().from('dp_company_stores').select('customer_id, dp_companies(id, name)')

@@ -117,7 +117,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
         </div>
       </section>
 
-      <RelatedStores customerIds={c.stores.map((x) => x.customer_id)} onAdd={(cid) => act({ action: 'add_stores', customer_ids: [cid] }, '会員を追加しました')} />
+      <RelatedStores groupId={c.id} shownKey={c.stores.map((x) => x.customer_id).join(',')} onAdd={(cid) => act({ action: 'add_stores', customer_ids: [cid] }, '会員を追加しました')} />
 
       {/* 価格表 */}
       <section className="space-y-2">
@@ -143,24 +143,34 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
       </section>
 
       <StoreViewDialog companyId={c.id} customerId={viewing} onClose={() => setViewing(null)} />
-      <AddStoresDialog open={adding} onOpenChange={setAdding} exclude={c.stores.map((s) => s.customer_id)}
-        onAdd={async (ids) => { await act({ action: 'add_stores', customer_ids: ids }, `${ids.length}店舗を追加しました`); setAdding(false) }} />
+      <AddStoresDialog open={adding} onOpenChange={setAdding} exclude={c.stores.map((s) => s.customer_id)} groupId={c.id}
+        onAddOne={(cid) => act({ action: 'add_stores', customer_ids: [cid] }, '会員を追加しました')}
+        onAdd={async (ids) => { await act({ action: 'add_stores', customer_ids: ids }, `${ids.length}件を追加しました`); setAdding(false) }} />
       <NewSheetDialog key={newSheet ? 'open' : 'closed'} open={newSheet} onOpenChange={setNewSheet} company={c}
         onCreated={(sid) => router.push(`/pages/sheets/${sid}`)} />
     </div>
   )
 }
 
-function AddStoresDialog({ open, onOpenChange, exclude, onAdd }: { open: boolean; onOpenChange: (v: boolean) => void; exclude: number[]; onAdd: (ids: number[]) => Promise<void> }) {
+function AddStoresDialog({ open, onOpenChange, exclude, groupId, onAdd, onAddOne }: {
+  open: boolean; onOpenChange: (v: boolean) => void; exclude: number[]; groupId: number
+  onAdd: (ids: number[]) => Promise<void>; onAddOne: (id: number) => Promise<void>
+}) {
   const [sel, setSel] = useState<CustomerHit[]>([])
+  const [others, setOthers] = useState(false)
   return (
-    <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) setSel([]) }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader><DialogTitle>会員を追加</DialogTitle><DialogDescription>この専用ページと同じ会社の会員から選びます。</DialogDescription></DialogHeader>
-        <CustomerPicker selected={sel} onChange={setSel} exclude={exclude} sameAs={exclude} />
+    <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) { setSel([]); setOthers(false) } }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader><DialogTitle>会員を追加</DialogTitle><DialogDescription>この専用ページの会社の会員から選びます。「追加」を押すと、すぐ追加されます。</DialogDescription></DialogHeader>
+        {open && <RelatedStores groupId={groupId} shownKey={exclude.join(',')} onAdd={onAddOne} heading={false} />}
+        <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+          <input type="checkbox" checked={others} onChange={(e) => setOthers(e.target.checked)} />
+          ほかの会社の会員も探す（本部と加盟店で会社が分かれているときなど）
+        </label>
+        {others && <CustomerPicker selected={sel} onChange={setSel} exclude={exclude} />}
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>やめる</Button>
-          <Button disabled={!sel.length} onClick={async () => { await onAdd(sel.map((s) => s.id)); setSel([]) }}>{sel.length}件を追加</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>閉じる</Button>
+          {others && <Button disabled={!sel.length} onClick={async () => { await onAdd(sel.map((s) => s.id)); setSel([]) }}>{sel.length}件を追加</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

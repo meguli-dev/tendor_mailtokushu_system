@@ -460,22 +460,59 @@ export async function takeUnnotified() {
   return rows
 }
 
-/** その会員たちと同じ会社の、発注する会員（ログイン）のID。専用ページを見せる相手を選ぶときに使う */
-export async function sameOrgCustomerIds(customerIds: number[]): Promise<number[]> {
-  const ids = customerIds.slice(0, 80)
-  if (!ids.length) return []
-  const rows = await d1All<{ customer_id: number }>(
-    `SELECT l.customer_id FROM dp_logins l JOIN dp_bcart_customers c ON c.id = l.customer_id
-     WHERE l.status = 'ok' AND c.gone_at IS NULL AND l.org_id IN (SELECT org_id FROM dp_logins WHERE status = 'ok' AND customer_id IN (${ids.map(() => '?').join(',')}))
-     ORDER BY l.customer_id LIMIT 500`, ids)
-  return rows.map((r) => r.customer_id)
+/**
+ * 専用ページのグループが、どの会社のものか。
+ * 覚えていなければ、見せている会員のいちばん多い会社を覚える。見せる会員が0件になっても、会社は残る
+ */
+export async function groupOrg(companyId: number): Promise<{ id: number; name: string } | null> {
+  const [g] = await d1All<{ org_id: number | null }>('SELECT org_id FROM dp_companies WHERE id = ?', [companyId])
+  if (!g) throw new DpError('この専用ページは見つかりません', 404)
+  let orgId = g.org_id
+  if (!orgId) {
+    const [top] = await d1All<{ org_id: number }>(
+      `SELECT l.org_id FROM dp_company_stores cs JOIN dp_logins l ON l.customer_id = cs.customer_id AND l.status = 'ok' AND l.org_id IS NOT NULL
+       WHERE cs.company_id = ? GROUP BY l.org_id ORDER BY count(*) DESC, l.org_id LIMIT 1`, [companyId])
+    if (!top) return null
+    orgId = top.org_id
+    await d1Batch([{ sql: 'UPDATE dp_companies SET org_id = ? WHERE id = ? AND org_id IS NULL', params: [orgId, companyId] }])
+  }
+  const [o] = await d1All<{ id: number; name: string; merged_into: number | null }>('SELECT id, name, merged_into FROM dp_orgs WHERE id = ?', [orgId])
+  if (o?.merged_into) {   // まとめられた会社なら、まとめた先に付け替える
+    await d1Batch([{ sql: 'UPDATE dp_companies SET org_id = ? WHERE id = ?', params: [o.merged_into, companyId] }])
+    const [t] = await d1All<{ id: number; name: string }>('SELECT id, name FROM dp_orgs WHERE id = ?', [o.merged_into])
+    return t ?? null
+  }
+  return o ? { id: o.id, name: o.name } : null
 }
 
-/** その会員たちの会社と、会社にぶら下がる会員・店舗（専用ページの画面で、関連する店舗を並べておく） */
-export async function relatedOf(customerIds: number[]) {
+/** 専用ページのグループの会社を決める・変える */
+export async function setGroupOrg(_ctx: DpCtx, companyId: number, orgId: number) {
+  if (!(await d1All('SELECT id FROM dp_orgs WHERE id = ? AND merged_into IS NULL', [orgId])).length) throw new DpError('この会社は見つかりません', 404)
+  await d1Batch([{ sql: 'UPDATE dp_companies SET org_id = ? WHERE id = ?', params: [orgId, companyId] }])
+  return relatedOfGroup(companyId)
+}
+
+/** 専用ページのグループの会社と、会社の会員・店舗。見せている会員には shown が付く */
+export async function relatedOfGroup(companyId: number) {
+  const org = await groupOrg(companyId)
+  const shown = (await d1All<{ customer_id: number }>('SELECT customer_id FROM dp_company_stores WHERE company_id = ?', [companyId])).map((r) => r.customer_id)
+  const { orgs } = await relatedOf(shown, org ? [org.id] : [])
+  const set = new Set(shown)
+  return {
+    org,
+    orgs: orgs.sort((a, b) => Number(b.id === org?.id) - Number(a.id === org?.id))
+      .map((o) => ({ ...o, members: o.members.map((m) => ({ ...m, shown: set.has(m.customer_id) })) })),
+  }
+}
+
+/** その会員たちの会社（と、指定した会社）と、会社にぶら下がる会員・店舗 */
+export async function relatedOf(customerIds: number[], orgIds: number[] = []) {
   const ids = customerIds.slice(0, 80)
-  if (!ids.length) return { orgs: [] }
-  const sub = `SELECT org_id FROM dp_logins WHERE status = 'ok' AND customer_id IN (${ids.map(() => '?').join(',')})`
+  if (!ids.length && !orgIds.length) return { orgs: [] }
+  const sub = [
+    ...(ids.length ? [`SELECT org_id FROM dp_logins WHERE status = 'ok' AND customer_id IN (${ids.map(() => '?').join(',')})`] : []),
+    ...orgIds.map((o) => `SELECT ${Number(o)}`),
+  ].join(' UNION ')
   const [members, stores] = await Promise.all([
     d1All<{ customer_id: number; org_id: number; org_name: string; comp_name: string | null; department: string | null; pref: string | null; gone_at: string | null }>(
       `SELECT l.customer_id, l.org_id, o.name org_name, c.comp_name, c.department, c.pref, c.gone_at FROM dp_logins l
