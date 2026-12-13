@@ -31,15 +31,18 @@ export function toSessionUser(r: UserRow): SessionUser {
   }
 }
 
+// メンバー管理で「無効」にした人は通さない（メンバー管理に載っていない人は、これまでどおり通す）
+const NOT_DISABLED = `not exists (select 1 from sfa_members m where m.active = 0 and (m.auth_user_id = users.id or lower(m.email) = lower(users.email)))`
+
 export async function userByEmail(email: string): Promise<SessionUser | null> {
   const e = email.trim().toLowerCase()
   if (!e) return null
-  const rows = await d1All<UserRow>('select id, email, raw_app_meta_data, raw_user_meta_data, created_at from users where lower(email) = ? limit 1', [e])
+  const rows = await d1All<UserRow>(`select id, email, raw_app_meta_data, raw_user_meta_data, created_at from users where lower(email) = ? and ${NOT_DISABLED} limit 1`, [e])
   return rows[0] ? toSessionUser(rows[0]) : null
 }
 
 export async function userById(id: string): Promise<SessionUser | null> {
-  const rows = await d1All<UserRow>('select id, email, raw_app_meta_data, raw_user_meta_data, created_at from users where id = ? limit 1', [id])
+  const rows = await d1All<UserRow>(`select id, email, raw_app_meta_data, raw_user_meta_data, created_at from users where id = ? and ${NOT_DISABLED} limit 1`, [id])
   return rows[0] ? toSessionUser(rows[0]) : null
 }
 

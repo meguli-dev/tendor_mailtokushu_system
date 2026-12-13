@@ -103,6 +103,7 @@ export async function memberFromBearer(header: string | null): Promise<Member | 
 export async function syncPortalRole(authUserId: string, role: 'admin' | 'sales') {
   const admin = createAdminClient()
   const { data } = await admin.auth.admin.getUserById(authUserId)
+  if (!data.user) return // 無効にした人・見つからない人は触らない
   const current = data.user?.app_metadata?.portal_role
   const next = role === 'sales' ? 'sales' : null
   if ((current ?? null) === next) return

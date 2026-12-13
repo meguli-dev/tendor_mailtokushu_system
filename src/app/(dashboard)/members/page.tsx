@@ -170,7 +170,7 @@ export default function MembersPage() {
                   </select>
                 </div>
               </div>
-              <div className="space-y-1"><Label>ログインメール</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="ポータルにログインする人のみ" /></div>
+              <div className="space-y-1"><Label>ログインメール</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="ポータルにログインする人のみ" /><p className="text-xs text-muted-foreground">ここに入れたメールアドレスの人が、メール認証でログインできます。「有効」を外すと入れなくなります。</p></div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1"><Label>Chatwork アカウントID</Label><Input value={form.chatwork_account_id} onChange={(e) => setForm({ ...form, chatwork_account_id: e.target.value })} /></div>
                 <div className="space-y-1"><Label>通知ルームID</Label><Input value={form.chatwork_room_id} onChange={(e) => setForm({ ...form, chatwork_room_id: e.target.value })} placeholder="個別チャット" /></div>
