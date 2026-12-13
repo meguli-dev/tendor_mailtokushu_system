@@ -86,7 +86,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
   const visible = new Set(s.visible_customer_ids)
   const oldImages = active.filter((l) => hasOldDomain(l.description)).length
   const noPrice = active.filter((l) => l.prices[String(def.id)] == null).length
-  const step: 1 | 2 | 3 | 4 = plan || result ? 4 : active.length === 0 ? 1 : noPrice > 0 ? 2 : 3
+  const step: 1 | 2 | 3 | 4 = plan || result ? 4 : active.length === 0 || s.status === 'applied' ? 1 : noPrice > 0 ? 2 : 3
 
   return (
     <div className="space-y-5">
@@ -199,8 +199,11 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
         </div>
       </section>
 
-      {/* 確定 */}
-      {!plan && (
+      {/* 確定（未反映の変更があるときだけ） */}
+      {!plan && s.status === 'applied' && !result && (
+        <p className="rounded-lg border bg-background p-4 text-sm text-muted-foreground">Bカートに出ている内容と同じです。商品を追加するか料金を変えると、ここに「確定する」が出ます。</p>
+      )}
+      {!plan && s.status !== 'applied' && (
         <section className="flex flex-wrap items-center gap-3 rounded-lg border-2 border-primary/30 bg-background p-4">
           <Button size="lg" onClick={confirm} disabled={checking || active.length === 0}>{checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}確定する</Button>
           <p className="text-sm text-muted-foreground">
