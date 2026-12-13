@@ -41,7 +41,9 @@ export const emailDomain = (email: string | null | undefined) => {
   const m = (email ?? '').trim().toLowerCase().match(/@([a-z0-9.-]+\.[a-z]{2,})$/)
   return m ? m[1] : null
 }
-export const usableDomain = (d: string | null | undefined) => (d && !FREE_DOMAINS.has(d) ? d : '')
+/** プロバイダ・海外の無料メールなど、会社のものではないドメイン */
+const SHARED_DOMAINS = new Set(['qq.com', '163.com', '126.com', 'naver.com', 'gol.com', 'rakumail.jp', 'mail.talknote.com'])
+export const usableDomain = (d: string | null | undefined) => (d && !FREE_DOMAINS.has(d) && !SHARED_DOMAINS.has(d) && !d.endsWith('.ne.jp') ? d : '')
 
 export interface Customer {
   id: number; comp_name: string; department: string | null; parent_name: string | null; pref: string | null
@@ -95,7 +97,8 @@ export function planLogin(c: Customer, dests: Destination[]): LoginPlan {
 // =============================================================
 /** 会社ごとの、比べる材料 */
 export interface OrgFacts { org_id: number; names: string[]; tels: string[]; domains: string[] }
-export interface Hint { key: string; strength: 1 | 2 | 3; reasons: string[]; org_ids: number[] }
+/** auto = 会社名もメールの@以降も同じ。確かめるまでもなく同じ会社として扱う */
+export interface Hint { key: string; strength: 1 | 2 | 3; reasons: string[]; org_ids: number[]; auto: boolean }
 
 const MIN_PART = 4        // 部分一致：短い方が4文字以上
 const TOO_COMMON = 6      // 6社以上に当たる名前は、ありふれた言葉として名前だけでは候補にしない
@@ -146,7 +149,7 @@ export function sameOrgHints(orgs: OrgFacts[]): Hint[] {
     const hasName = m.kinds.has('name') || m.kinds.has('part')
     const hasOther = m.kinds.has('tel') || m.kinds.has('dom')
     const strength: 1 | 2 | 3 = hasName && hasOther ? 3 : m.kinds.has('name') || hasOther ? 2 : 1
-    return { key: m.keys.sort()[0], strength, reasons: m.reasons, org_ids: m.ids }
+    return { key: m.keys.sort()[0], strength, reasons: m.reasons, org_ids: m.ids, auto: m.kinds.has('name') && m.kinds.has('dom') }
   }).sort((a, b) => b.strength - a.strength || a.key.localeCompare(b.key))
 }
 

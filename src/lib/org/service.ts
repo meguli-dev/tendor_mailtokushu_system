@@ -148,8 +148,61 @@ async function orgFacts(): Promise<OrgFacts[]> {
   return [...m].map(([org_id, f]) => ({ org_id, names: [...f.names], tels: [...f.tels], domains: [...f.domains] }))
 }
 
+/** 会社をまとめる：ログインと店舗を1つの会社に寄せる。専用ページ・価格表には触らない。まとめられた側は行き先を残して空にする */
+export async function mergeOrgs(orgIds: number[]) {
+  const ids = [...new Set(orgIds)]
+  if (ids.length < 2) return null
+  const ph = ids.map(() => '?').join(',')
+  const sizes = await d1All<{ org_id: number; n: number }>(`SELECT org_id, count(*) n FROM dp_logins WHERE org_id IN (${ph}) GROUP BY org_id`, ids)
+  const n = new Map(sizes.map((r) => [r.org_id, r.n]))
+  const target = [...ids].sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0) || a - b)[0]
+  const rest = ids.filter((i) => i !== target)
+  const rp = rest.map(() => '?').join(',')
+  await d1Batch([
+    { sql: `UPDATE dp_logins SET org_id = ? WHERE org_id IN (${rp})`, params: [target, ...rest] },
+    { sql: `UPDATE dp_stores SET org_id = ? WHERE org_id IN (${rp})`, params: [target, ...rest] },
+    { sql: `UPDATE dp_orgs SET merged_into = ?, updated_at = ? WHERE id IN (${rp})`, params: [target, now(), ...rest] },
+  ])
+  return target
+}
+
+/** 会社名もメールの@以降も同じ会社は、聞かずにまとめる（人が「別の会社」と答えた組は除く） */
+async function autoMerge() {
+  let merged = 0
+  for (let round = 0; round < 5; round++) {
+    const decided = new Set((await d1All<{ key: string }>(`SELECT key FROM dp_org_hints WHERE status = 'different'`)).map((r) => r.key))
+    const facts = await orgFacts()
+    // メールの@以降が同じ会社のうち、会社名も同じもの（顔ぶれが名前の組とずれていても拾う）
+    const autos: Array<{ org_ids: number[] }> = []
+    const pairs = new Map<string, number[]>()
+    for (const f of facts) for (const d of f.domains) for (const n of new Set(f.names.map(normName))) {
+      if (n.length < 2) continue
+      const k = `${d}\n${n}`
+      ;(pairs.get(k) ?? pairs.set(k, []).get(k)!).push(f.org_id)
+    }
+    for (const [k, ids] of pairs) if (ids.length > 1 && !decided.has(`dom:${k.split('\n')[0]}`)) autos.push({ org_ids: ids })
+    // 親会員の名前でできた会社と、その親会員と同じ名前の会社（例：「オイシーズ」と「オイシーズ株式会社」）は同じ会社
+    const parents = await d1All<{ id: number; name: string }>(`SELECT id, name FROM dp_orgs WHERE seed_key LIKE 'p:%' AND merged_into IS NULL`)
+    for (const p of parents) {
+      const key = normName(p.name)
+      const same = facts.filter((f) => f.org_id !== p.id && key.length >= 2 && f.names.some((n) => normName(n) === key)).map((f) => f.org_id)
+      if (same.length && !decided.has(`parent:${p.id}`)) autos.unshift({ org_ids: [p.id, ...same] })
+    }
+    if (!autos.length) break
+    const seen = new Set<number>()
+    for (const h of autos) {
+      if (h.org_ids.some((i) => seen.has(i))) continue   // 重なる組は次の周で
+      h.org_ids.forEach((i) => seen.add(i))
+      await mergeOrgs(h.org_ids)
+      merged += h.org_ids.length - 1
+    }
+  }
+  return merged
+}
+
 /** 候補を作り直す。人が答えを出したもの（別の会社・連携済み）は触らない */
 export async function refreshHints() {
+  const auto_merged = await autoMerge()
   const [facts, customers, dests, orgs] = await Promise.all([
     orgFacts(), loadCustomers(), loadDests(),
     d1All<{ customer_id: number; org_id: number; kind: string }>(`SELECT l.customer_id, l.org_id, o.kind FROM dp_logins l JOIN dp_orgs o ON o.id = l.org_id WHERE l.status = 'ok'`),
@@ -170,7 +223,7 @@ export async function refreshHints() {
       `ON CONFLICT (key) DO UPDATE SET strength = excluded.strength, reasons = excluded.reasons, org_ids = excluded.org_ids WHERE dp_org_hints.status = 'open'`,
       all.map((h) => [h.key, h.kind, h.strength, JSON.stringify(h.reasons), JSON.stringify(h.org_ids)])),
   ])
-  return { hints_same: same.length, hints_agent: agent.length }
+  return { hints_same: same.length, hints_agent: agent.length, auto_merged }
 }
 
 // =============================================================
@@ -181,7 +234,7 @@ export async function counts() {
     `SELECT (SELECT count(*) FROM dp_logins WHERE status IN ('pending', 'hold')) pending_logins,
             (SELECT count(*) FROM dp_stores WHERE status = 'pending') pending_stores,
             (SELECT count(*) FROM dp_org_hints WHERE status = 'open') hints,
-            (SELECT count(*) FROM dp_orgs) orgs,
+            (SELECT count(*) FROM dp_orgs WHERE merged_into IS NULL) orgs,
             (SELECT count(*) FROM dp_stores WHERE status = 'ok' AND gone_at IS NULL) stores,
             (SELECT count(*) FROM dp_logins) logins,
             (SELECT max(synced_at) FROM dp_bcart_destinations) synced_at`)
@@ -196,7 +249,7 @@ export const patternOf = (kind: string, logins: number) => (kind === 'agent' ? '
 /** 会社一覧。q は会社名・本部・店舗名・会員ID。専用ページの多い順 */
 export async function listOrgs(q?: string) {
   const [orgs, logins, stores, pages] = await Promise.all([
-    d1All<OrgRow>('SELECT id, name, kind, hq_name, note FROM dp_orgs'),
+    d1All<OrgRow>('SELECT id, name, kind, hq_name, note FROM dp_orgs WHERE merged_into IS NULL'),
     d1All<{ org_id: number; customer_id: number; comp_name: string | null }>(`SELECT l.org_id, l.customer_id, c.comp_name FROM dp_logins l LEFT JOIN dp_bcart_customers c ON c.id = l.customer_id WHERE l.status = 'ok'`),
     d1All<{ org_id: number; name: string; pref: string | null }>(`SELECT org_id, name, pref FROM dp_stores WHERE status = 'ok' AND gone_at IS NULL`),
     d1All<{ org_id: number; n: number }>(`SELECT l.org_id, count(DISTINCT ss.sheet_id) n FROM dp_sheet_stores ss JOIN dp_logins l ON l.customer_id = ss.customer_id AND l.status = 'ok' GROUP BY l.org_id`),
@@ -219,8 +272,10 @@ interface SheetOfLogin { customer_id: number; sheet_id: number; sheet_name: stri
 
 /** 会社の中身：ログイン・店舗・専用ページ。専用ページは店舗名で突き合わせて店舗ごとに並べる */
 export async function orgDetail(id: number) {
-  const [org] = await d1All<OrgRow>('SELECT id, name, kind, hq_name, note FROM dp_orgs WHERE id = ?', [id])
-  if (!org) throw new DpError('この会社は見つかりません', 404)
+  const [found] = await d1All<OrgRow & { merged_into: number | null }>('SELECT id, name, kind, hq_name, note, merged_into FROM dp_orgs WHERE id = ?', [id])
+  if (!found) throw new DpError('この会社は見つかりません', 404)
+  if (found.merged_into) return orgDetail(found.merged_into)   // まとめた先を出す
+  const { merged_into: _m, ...org } = found; void _m
   const [logins, stores, sheets, hints] = await Promise.all([
     d1All<{ customer_id: number; comp_name: string | null; department: string | null; pref: string | null; gone_at: string | null }>(
       `SELECT l.customer_id, c.comp_name, c.department, c.pref, c.gone_at FROM dp_logins l LEFT JOIN dp_bcart_customers c ON c.id = l.customer_id WHERE l.org_id = ? AND l.status = 'ok' ORDER BY l.customer_id`, [id]),
