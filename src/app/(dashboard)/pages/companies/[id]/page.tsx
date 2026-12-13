@@ -3,7 +3,7 @@
 import { use, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ChevronRight, EyeOff, Loader2, Plus, Store, Trash2, X } from 'lucide-react'
+import { ChevronRight, EyeOff, Loader2, Plus, Store, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,7 +23,6 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
   const [c, setC] = useState<Company | null>(null)
   const [adding, setAdding] = useState(false)
   const [newSheet, setNewSheet] = useState(false)
-  const [newList, setNewList] = useState('')
   const [viewing, setViewing] = useState<number | null>(null)
 
   useEffect(() => { api<Company>(`/api/pages/companies/${id}`).then(setC).catch(() => {}) }, [id])
@@ -84,7 +83,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
         <div className="overflow-x-auto rounded-lg border bg-background">
           <table className="w-full text-sm">
             <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-              <tr><th className="px-3 py-2">会員</th><th className="px-3 py-2">会員ID</th><th className="px-3 py-2">区分</th><th className="px-3 py-2">使う価格表</th><th className="w-10" /></tr>
+              <tr><th className="px-3 py-2">会員</th><th className="px-3 py-2">会員ID</th><th className="px-3 py-2">区分</th><th className="px-3 py-2">価格表</th><th className="w-10" /></tr>
             </thead>
             <tbody>
               {c.stores.map((s) => (
@@ -101,11 +100,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
                       <option value="store">店舗</option><option value="hq">本部</option>
                     </select>
                   </td>
-                  <td className="px-3 py-2">
-                    <select className={selectClass + ' w-40'} value={s.price_list_id ?? ''} onChange={(e) => act({ action: 'update_store', customer_id: s.customer_id, price_list_id: e.target.value ? Number(e.target.value) : null }, '価格表を変えました')}>
-                      {c.price_lists.map((p) => <option key={p.id} value={p.is_default ? '' : p.id}>{p.name}</option>)}
-                    </select>
-                  </td>
+                  <td className="px-3 py-2 text-muted-foreground">{(c.price_lists.find((p) => p.id === s.price_list_id) ?? c.price_lists.find((p) => p.is_default))?.name}</td>
                   <td className="px-2 py-2">
                     <Button variant="ghost" size="sm" title="このグループから外す" onClick={() => act({ action: 'remove_store', customer_id: s.customer_id }, '店舗を外しました')}><X className="h-4 w-4" /></Button>
                   </td>
@@ -122,24 +117,13 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
       {/* 価格表 */}
       <section className="space-y-2">
         <h2 className="font-semibold">価格表</h2>
-        <p className="text-xs text-muted-foreground">ふだんは「標準」だけで十分です。本部だけ安い・旧価格のままの店舗がある、などのときに価格表を追加して、上の店舗に付けます。</p>
-        <div className="flex flex-wrap items-center gap-2">
-          {c.price_lists.map((p) => (
-            <span key={p.id} className="flex items-center gap-1 rounded-full border bg-background px-3 py-1 text-sm">
-              {p.name}{p.is_default && <span className="text-xs text-muted-foreground">（標準）</span>}
-              {!p.is_default && (
-                <button type="button" title="削除" className="text-muted-foreground hover:text-destructive"
-                  onClick={() => act({ action: 'delete_price_list', price_list_id: p.id }, '価格表を削除しました（店舗は標準に戻りました）')}>
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </span>
-          ))}
-          <div className="flex gap-1">
-            <Input className="h-8 w-36" value={newList} onChange={(e) => setNewList(e.target.value)} placeholder="例: 本部価格" />
-            <Button size="sm" variant="outline" disabled={!newList.trim()} onClick={async () => { await act({ action: 'create_price_list', name: newList.trim() }, '価格表を追加しました'); setNewList('') }}>追加</Button>
+        <Link href={`/pages/companies/${c.id}/prices`} className="flex flex-wrap items-center gap-3 rounded-lg border bg-background px-4 py-3 hover:bg-muted/40">
+          <div className="min-w-[200px] flex-1">
+            <div className="font-medium">{c.price_lists.map((p) => p.name).join('・')}</div>
+            <div className="text-xs text-muted-foreground">料金はここで決めます。会員によって料金を変えるときも、ここで価格表を追加して割り当てます。</div>
           </div>
-        </div>
+          <span className="inline-flex items-center gap-1 rounded-md border bg-background px-2.5 py-1 text-xs font-medium">価格表を開く<ChevronRight className="h-3 w-3" /></span>
+        </Link>
       </section>
 
       <StoreViewDialog companyId={c.id} customerId={viewing} onClose={() => setViewing(null)} />

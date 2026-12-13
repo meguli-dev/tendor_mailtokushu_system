@@ -1,7 +1,8 @@
 'use client'
 
 import { use, useCallback, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowRightLeft, CheckCircle2, Download, Eye, EyeOff, ExternalLink, Loader2, Plus, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react'
+import Link from 'next/link'
+import { AlertTriangle, ArrowRightLeft, CheckCircle2, ChevronRight, Download, Eye, EyeOff, ExternalLink, Loader2, Plus, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toast } from 'sonner'
@@ -88,7 +89,8 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
   const visible = new Set(s.visible_customer_ids)
   const oldImages = active.filter((l) => hasOldDomain(l.description)).length
   const noPrice = active.filter((l) => l.prices[String(def.id)] == null).length
-  const step: 1 | 2 | 3 | 4 = plan || result ? 4 : active.length === 0 || s.status === 'applied' ? 1 : noPrice > 0 ? 2 : 3
+  const step = plan || result ? 3 : active.length === 0 || s.status === 'applied' || noPrice > 0 ? 1 : 2
+  const pricesHref = `/pages/companies/${s.company.id}/prices`
 
   return (
     <div className="space-y-5">
@@ -136,11 +138,18 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
       {/* 商品と価格 */}
       <section className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold">商品と価格（{active.length}）</h2>
-          <p className="text-xs text-muted-foreground">
-            単価は1個（1枚）あたり・税抜。{others.length > 0 ? `「${others.map((o) => o.name).join('・')}」が空欄の商品は、その店舗も標準の価格になります。` : '店舗で価格が違うときは、企業の画面で価格表を追加します。'}
+          <h2 className="font-semibold">商品（{active.length}）</h2>
+          <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            ここでは商品を追加・外します。料金は価格表で決めます（単価は1個あたり・税抜）。
+            <Link href={pricesHref} className="inline-flex items-center gap-1 rounded-md border bg-background px-2.5 py-1 font-medium text-foreground hover:bg-muted">価格表で料金を直す<ChevronRight className="h-3 w-3" /></Link>
           </p>
         </div>
+        {noPrice > 0 && (
+          <p className="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            <AlertTriangle className="h-4 w-4" />料金が入っていない商品が{noPrice}件あります。
+            <Link href={pricesHref} className="font-medium underline">価格表で料金を入れる</Link>
+          </p>
+        )}
         {oldImages > 0 && (
           <p className="flex flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm">
             <AlertTriangle className="h-4 w-4 text-destructive" />
@@ -165,7 +174,6 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
                 <LineRow key={l.id} line={l} lists={[def, ...others]}
                   onName={(name) => act({ action: 'update_line', line_id: l.id, name })}
                   onFreight={(freight) => act({ action: 'update_line', line_id: l.id, freight })}
-                  onPrice={(plId, v) => act({ action: 'set_prices', entries: [{ line_id: l.id, prices: { [String(plId)]: v } }] })}
                   onRemove={() => act({ action: 'remove_line', line_id: l.id })}
                   onImage={() => setImgLine(l)} />
               ))}
@@ -186,9 +194,28 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
           onDescription={(description) => act({ action: 'update_line', line_id: imgLine!.id, description })} />
       </section>
 
-      {/* 見せる店舗 */}
+      {/* 見せる会員 */}
       <section className="space-y-2">
-        <h2 className="font-semibold">見せる店舗（{visible.size} / {s.stores.length}）</h2>
+        <h2 className="font-semibold">見せる会員{s.stores.length > 1 && `（${visible.size} / ${s.stores.length}）`}</h2>
+        {s.stores.length === 0 && <p className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">会員がまだいません。<Link href={`/pages/companies/${s.company.id}`} className="text-primary hover:underline">グループの画面</Link>で会員を追加してください。</p>}
+        {s.stores.length === 1 && (() => {
+          const st = s.stores[0]
+          const pl = s.price_lists.find((p) => p.id === st.price_list_id) ?? def
+          return (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-background p-3 text-sm">
+              <span>{storeLabel(st)}<span className="ml-2 text-xs text-muted-foreground">会員 {st.customer_id}・料金は「{pl.name}」</span></span>
+              {!visible.has(st.customer_id) && (
+                <span className="flex items-center gap-2 text-amber-800 dark:text-amber-300">
+                  <AlertTriangle className="h-4 w-4" />まだこの会員に見せていません
+                  <Button size="sm" variant="outline" onClick={() => patch({ customer_ids: [st.customer_id] })}>この会員に見せる</Button>
+                </span>
+              )}
+            </div>
+          )
+        })()}
+        {s.stores.length > 1 && (
+        <>
+        <p className="text-xs text-muted-foreground">このページを見せる会員にチェックを入れます。料金は会員ごとの価格表で決まります（名前の右に出ています）。</p>
         <div className="flex flex-wrap gap-2 rounded-lg border bg-background p-3">
           {s.stores.map((st) => {
             const pl = s.price_lists.find((p) => p.id === st.price_list_id) ?? def
@@ -201,17 +228,19 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
             )
           })}
         </div>
+        </>
+        )}
       </section>
 
       {/* 確定（未反映の変更があるときだけ） */}
       {!plan && s.status === 'applied' && !result && (
-        <p className="rounded-lg border bg-background p-4 text-sm text-muted-foreground">Bカートに出ている内容と同じです。商品を追加するか料金を変えると、ここに「確定する」が出ます。</p>
+        <p className="rounded-lg border bg-background p-4 text-sm text-muted-foreground">Bカートに出ている内容と同じです。商品を追加するか、価格表で料金を変えると、ここに「確定する」が出ます。</p>
       )}
       {!plan && s.status !== 'applied' && (
         <section className="flex flex-wrap items-center gap-3 rounded-lg border-2 border-primary/30 bg-background p-4">
-          <Button size="lg" onClick={confirm} disabled={checking || active.length === 0}>{checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}確定する</Button>
+          <Button size="lg" onClick={confirm} disabled={checking || active.length === 0 || noPrice > 0}>{checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}確定する</Button>
           <p className="text-sm text-muted-foreground">
-            {active.length === 0 ? '先に商品を追加してください。' : noPrice > 0 ? `料金が入っていない商品が${noPrice}件あります。` : '商品と料金を入れ終わったら押します。まだBカートには出ません（次に内容を確かめてから反映します）。'}
+            {active.length === 0 ? '先に商品を追加してください。' : noPrice > 0 ? `料金が入っていない商品が${noPrice}件あります。先に価格表で料金を入れてください。` : '商品を入れ終わったら押します。まだBカートには出ません（次に内容を確かめてから反映します）。'}
           </p>
           {s.status === 'changed' && (
             <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
@@ -232,7 +261,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
       <section ref={applyRef} className="scroll-mt-4 space-y-3 rounded-lg border-2 border-primary/30 bg-background p-4">
         <div>
           <h2 className="font-semibold">Bカートに反映</h2>
-          <p className="text-xs text-muted-foreground">{plan ? '下の内容でBカートに出します。直したいときは、上で商品や料金を直すと確定前に戻ります。' : ''}{s.last_applied_at && `前回の反映: ${fmtDateTime(s.last_applied_at)}`}</p>
+          <p className="text-xs text-muted-foreground">{plan ? '下の内容でBカートに出します。直したいときは「キャンセル」で確定前に戻ります。' : ''}{s.last_applied_at && `前回の反映: ${fmtDateTime(s.last_applied_at)}`}</p>
         </div>
 
         {plan && (
@@ -293,12 +322,11 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
   )
 }
 
-function LineRow({ line, lists, onName, onFreight, onPrice, onRemove, onImage }: {
+function LineRow({ line, lists, onName, onFreight, onRemove, onImage }: {
   line: SheetLine
   lists: Array<{ id: number; name: string; is_default: boolean }>
   onName: (v: string) => void
   onFreight: (v: Freight) => void
-  onPrice: (priceListId: number, v: number | null) => void
   onRemove: () => void
   onImage: () => void
 }) {
@@ -321,27 +349,12 @@ function LineRow({ line, lists, onName, onFreight, onPrice, onRemove, onImage }:
       </td>
       {lists.map((p) => (
         <td key={p.id} className="px-2 py-1.5 text-right">
-          <PriceInput key={`${p.id}-${line.prices[String(p.id)] ?? ''}`} value={line.prices[String(p.id)]} placeholder={p.is_default ? '必須' : '標準と同じ'}
-            onSave={(v) => { if (p.is_default && v == null) { toast.error('標準の価格は空にできません'); return } onPrice(p.id, v) }} />
+          {line.prices[String(p.id)] != null ? yen(line.prices[String(p.id)])
+            : p.is_default ? <span className="text-xs text-amber-700">未登録</span> : <span className="text-xs text-muted-foreground">標準と同じ</span>}
         </td>
       ))}
       <td className="px-2 py-1.5"><Button variant="ghost" size="sm" title="外す" onClick={onRemove}><X className="h-4 w-4" /></Button></td>
     </tr>
-  )
-}
-
-function PriceInput({ value, placeholder, onSave }: { value: number | undefined; placeholder: string; onSave: (v: number | null) => void }) {
-  const [v, setV] = useState(value != null ? String(value) : '')   // 値が変わったら key で作り直す
-  function commit() {
-    const t = v.trim().replace(/[,，円]/g, '').normalize('NFKC')
-    const next = t === '' ? null : Number(t)
-    if (next != null && (!Number.isFinite(next) || next < 0)) { toast.error('単価は数字で入れてください'); setV(value != null ? String(value) : ''); return }
-    if ((next ?? null) === (value ?? null)) return
-    onSave(next)
-  }
-  return (
-    <input inputMode="decimal" className="h-8 w-24 rounded-md border bg-transparent px-2 text-right text-sm" value={v} placeholder={placeholder}
-      onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
   )
 }
 

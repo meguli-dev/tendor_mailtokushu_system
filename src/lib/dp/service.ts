@@ -198,10 +198,23 @@ export async function addStores(companyId: number, customerIds: number[], ctx: D
   if (unknown.length) throw new DpError(`Bカートの会員が見つかりません: ${unknown.join(', ')}（会員の取り込みが古い可能性があります）`)
   const hq = new Set(opts.hqIds ?? [])
   if (opts.priceListId) await assertPriceList(companyId, opts.priceListId)
+  const existing = ((await db().from('dp_company_stores').select('customer_id').eq('company_id', companyId)).data ?? []).map((x) => x.customer_id as number)
   const { error } = await db().from('dp_company_stores').upsert(
     ids.map((i) => ({ company_id: companyId, customer_id: i, role: hq.has(i) ? 'hq' : 'store', ...(opts.priceListId !== undefined ? { price_list_id: opts.priceListId } : {}) })),
     { onConflict: 'company_id,customer_id' })
   if (error) throw new DpError(`店舗の追加に失敗しました: ${error.message}`, 500)
+  // いまの会員全員に見せているページ（だれにも見せていないページも）は、追加した会員にも見せる。一部の会員だけのページは触らない
+  const before = new Set(existing)
+  const added = ids.filter((i) => !before.has(i))
+  if (added.length) {
+    const { data: sheets } = await db().from('dp_sheets').select('id, dp_sheet_stores(customer_id)').eq('company_id', companyId)
+    for (const sh of (sheets ?? []) as unknown as Array<{ id: number; dp_sheet_stores: Array<{ customer_id: number }> }>) {
+      const shown = new Set(sh.dp_sheet_stores.map((x) => x.customer_id))
+      if (![...before].every((i) => shown.has(i))) continue
+      await db().from('dp_sheet_stores').insert(added.filter((i) => !shown.has(i)).map((i) => ({ sheet_id: sh.id, customer_id: i })))
+      await touchSheet(sh.id)
+    }
+  }
   await logEvent(ctx, 'store.add', { company_id: companyId }, { customer_ids: ids })
 }
 
@@ -388,6 +401,11 @@ export async function addLines(sheetId: number, items: AddLineInput[], ctx: DpCt
       description: imageOf.get(s.id) ? withImage('', imageOf.get(s.id)!) : null,
     }).select('id').single(), '行の追加') as { id: number }
     const prices = await resolvePriceLists(sheet.company_id, it.prices)
+    // 料金は価格表で持つ。同じグループで同じ商品に料金が入っていれば、それを引き継ぐ（無ければ標準は通常ページの単価）
+    const { knownPrices } = await import('./price-table')
+    for (const [pl, v] of await knownPrices(sheet.company_id, { maker_code: s.maker_code, name: lineName(it.name?.trim() || s.name, freight), quantity: s.quantity ?? 1 })) {
+      if (!prices.some(([x]) => x === pl)) prices.push([pl, v])
+    }
     if (!prices.some(([pl]) => pl === defaultList.id) && s.unit_price != null) prices.push([defaultList.id, Number(s.unit_price)])
     const rows = prices.filter(([, v]) => v != null).map(([pl, v]) => ({ line_id: line.id, price_list_id: pl, unit_price: v }))
     if (rows.length) await db().from('dp_prices').upsert(rows)

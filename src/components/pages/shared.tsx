@@ -21,8 +21,9 @@ export function StatusBadge({ status }: { status: SheetStatus }) {
   )
 }
 
-export function Steps({ current }: { current: 1 | 2 | 3 | 4 }) {
-  const steps = ['商品を追加', '料金を入力', '確定', 'Bカートに反映']
+export const PAGE_STEPS = ['商品を追加', '確定', 'Bカートに反映']
+export const PRICE_STEPS = ['価格表を追加', '料金を入力', '会員に割り当て', '専用ページに反映']
+export function Steps({ current, steps = PAGE_STEPS }: { current: number; steps?: string[] }) {
   return (
     <ol className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       {steps.map((s, i) => (
