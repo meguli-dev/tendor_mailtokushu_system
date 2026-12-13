@@ -1,6 +1,6 @@
 'use client'
 
-import { use, useCallback, useEffect, useState } from 'react'
+import { use, useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, ArrowRightLeft, CheckCircle2, Download, Eye, EyeOff, ExternalLink, Loader2, Plus, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -50,9 +50,18 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
     try { setS(await api<SheetDetail>(`/api/pages/sheets/${id}`, { method: 'PATCH', json: body })); setPlan(null); setResult(null) } catch { await load() }
   }
 
-  async function check() {
+  const applyRef = useRef<HTMLElement>(null)
+  /** 確定：料金の抜けを確かめ、Bカートとの違いを出して、反映の欄へ進む（ここではBカートは変わらない） */
+  async function confirm() {
+    if (!s) return
+    const def = s.price_lists.find((p) => p.is_default)!
+    const missing = s.lines.filter((l) => !l.removed_at && l.prices[String(def.id)] == null)
+    if (missing.length) { toast.error(`料金が入っていない商品が${missing.length}件あります（${missing[0].name}）`); return }
     setChecking(true); setResult(null)
-    try { setPlan(await api<Plan>(`/api/pages/sheets/${id}/preview`)) } catch { /* toast済み */ } finally { setChecking(false) }
+    try {
+      setPlan(await api<Plan>(`/api/pages/sheets/${id}/preview`))
+      setTimeout(() => applyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+    } catch { /* toast済み */ } finally { setChecking(false) }
   }
   async function apply() {
     if (!plan) return
@@ -76,6 +85,8 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
   const removed = s.lines.filter((l) => l.removed_at)
   const visible = new Set(s.visible_customer_ids)
   const oldImages = active.filter((l) => hasOldDomain(l.description)).length
+  const noPrice = active.filter((l) => l.prices[String(def.id)] == null).length
+  const step: 1 | 2 | 3 | 4 = plan || result ? 4 : active.length === 0 ? 1 : noPrice > 0 ? 2 : 3
 
   return (
     <div className="space-y-5">
@@ -92,7 +103,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
               </a>
             )}
           </div>
-          <Steps current={plan || result ? 3 : 2} />
+          <Steps current={step} />
         </div>
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <Button size="sm" variant="outline" onClick={() => act({ action: 'set_hidden', hidden: !s.hidden })}>
@@ -188,14 +199,22 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
         </div>
       </section>
 
+      {/* 確定 */}
+      {!plan && (
+        <section className="flex flex-wrap items-center gap-3 rounded-lg border-2 border-primary/30 bg-background p-4">
+          <Button size="lg" onClick={confirm} disabled={checking || active.length === 0}>{checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}確定する</Button>
+          <p className="text-sm text-muted-foreground">
+            {active.length === 0 ? '先に商品を追加してください。' : noPrice > 0 ? `料金が入っていない商品が${noPrice}件あります。` : '商品と料金を入れ終わったら押します。まだBカートには出ません（次に内容を確かめてから反映します）。'}
+          </p>
+        </section>
+      )}
+
       {/* 反映 */}
-      <section className="space-y-3 rounded-lg border-2 border-primary/30 bg-background p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-semibold">Bカートに反映</h2>
-            <p className="text-xs text-muted-foreground">まず違いを確認します。確認するだけではBカートは変わりません。{s.last_applied_at && `前回の反映: ${fmtDateTime(s.last_applied_at)}`}</p>
-          </div>
-          <Button variant="outline" onClick={check} disabled={checking}>{checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}Bカートとの違いを確認</Button>
+      {(plan || result) && (
+      <section ref={applyRef} className="scroll-mt-4 space-y-3 rounded-lg border-2 border-primary/30 bg-background p-4">
+        <div>
+          <h2 className="font-semibold">Bカートに反映</h2>
+          <p className="text-xs text-muted-foreground">{plan ? '下の内容でBカートに出します。直したいときは、上で商品や料金を直すと確定前に戻ります。' : ''}{s.last_applied_at && `前回の反映: ${fmtDateTime(s.last_applied_at)}`}</p>
         </div>
 
         {plan && (
@@ -222,9 +241,10 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
                 </div>
               </details>
             )}
+            {!plan.blocked && plan.ops.length === 0 && <p className="text-sm text-muted-foreground">Bカートに出ている内容と同じです。反映するものはありません。</p>}
             {!plan.blocked && plan.ops.length > 0 && (
               me?.can_apply
-                ? <Button onClick={apply} disabled={applying}>{applying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}この内容でBカートに反映する</Button>
+                ? <Button onClick={apply} disabled={applying}>{applying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}Bカートに反映する</Button>
                 : <p className="text-sm text-muted-foreground">反映は管理者が行います。</p>
             )}
           </div>
@@ -237,6 +257,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
           </p>
         )}
       </section>
+      )}
 
       {/* 履歴 */}
       <section className="space-y-2">
