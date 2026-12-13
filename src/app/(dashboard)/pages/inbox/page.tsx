@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { NotifyRecipients } from '@/components/pages/notify-recipients'
 import { Spinner } from '@/components/pages/search-list'
 import { api, fmtDate } from '@/components/common/utils'
 import type { inbox } from '@/lib/org/service'
@@ -134,6 +135,8 @@ export default function InboxPage() {
           </div>
         </section>
       )}
+
+      <NotifyRecipients />
 
       {same.length > 0 && (
         <section className="space-y-2">
