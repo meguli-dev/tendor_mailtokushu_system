@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api, Crumbs, fmtDateTime, StatusBadge, Steps, storeLabel, useMe, yen } from '@/components/pages/shared'
 import { LineImageButton, LineImageDialog } from '@/components/pages/line-image'
+import { SheetPreview } from '@/components/pages/sheet-preview'
 import { hasOldDomain } from '@/lib/dp/images'
 import { FREIGHT_LABEL, SHEET_KINDS, type Freight } from '@/lib/dp/constants'
 import type { Plan } from '@/lib/dp/apply'
@@ -32,6 +33,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
   const router = useRouter()
   const [confirming, setConfirming] = useState<'refresh' | 'delete' | 'cancel' | null>(null)
   const [moving, setMoving] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
   const [imgLine, setImgLine] = useState<SheetLine | null>(null)
   const [s, setS] = useState<SheetDetail | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
@@ -106,6 +108,8 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
           <Steps current={step} />
         </div>
         <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button size="sm" onClick={() => setPreviewing(true)}><Eye className="h-3.5 w-3.5" />プレビュー</Button>
+          <SheetPreview sheet={s} open={previewing} onOpenChange={setPreviewing} />
           <Button size="sm" variant="outline" onClick={() => act({ action: 'set_hidden', hidden: !s.hidden })}>
             {s.hidden ? <><Eye className="h-3.5 w-3.5" />ページを表示に戻す</> : <><EyeOff className="h-3.5 w-3.5" />ページを非表示にする</>}
           </Button>
