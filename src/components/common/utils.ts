@@ -41,11 +41,16 @@ export const DATE_PRESETS: Array<{ label: string; calc: (today: string) => strin
 /** fetch → JSON。失敗時は data.error をトーストして例外 */
 export async function api<T>(url: string, init?: RequestInit & { json?: unknown; silent?: boolean }): Promise<T> {
   const { json, silent, ...rest } = init || {}
+  // サーバーに届かなかったとき（止まっている・回線が切れた）も、黙って終わらせずに知らせる
   const res = await fetch(url, {
     ...rest,
     ...(json !== undefined
       ? { body: JSON.stringify(json), headers: { 'Content-Type': 'application/json', ...(rest.headers || {}) } }
       : {}),
+  }).catch(() => {
+    const err = Object.assign(new Error('サーバーに接続できませんでした。少し待ってから、もう一度お試しください'), { status: 0, data: {} })
+    if (!silent) toast.error(err.message)
+    throw err
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
