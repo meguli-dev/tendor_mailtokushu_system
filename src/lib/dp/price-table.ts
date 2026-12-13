@@ -5,16 +5,17 @@
 import { d1All, d1Batch } from '@/lib/d1/server-db'
 import { DpError, type DpCtx } from './errors'
 import { getCompany, logEvent } from './service'
+import { checkPrice } from './pricing'
 import { codeOf, productKey } from './views'
 
-interface LineRow { id: number; sheet_id: number; sheet_name: string; name: string; quantity: number; maker_code: string | null }
+interface LineRow { id: number; sheet_id: number; sheet_name: string; name: string; quantity: number; maker_code: string | null; tax_type_id: number }
 
 /** 同じ商品でも入数が違えば別の行にする */
 const rowKey = (l: { maker_code: string | null; name: string; quantity: number }) => `${productKey(l)}|${l.quantity}`
 
 async function groupLines(companyId: number) {
   return d1All<LineRow>(
-    `SELECT l.id, l.sheet_id, s.name AS sheet_name, l.name, l.quantity, l.maker_code
+    `SELECT l.id, l.sheet_id, s.name AS sheet_name, l.name, l.quantity, l.maker_code, l.tax_type_id
        FROM dp_sheet_lines l JOIN dp_sheets s ON s.id = l.sheet_id
       WHERE s.company_id = ? AND l.removed_at IS NULL
       ORDER BY s.id, l.sort, l.id`, [companyId])
@@ -49,7 +50,7 @@ export async function priceTable(companyId: number) {
       cells[String(pl.id)] = same ? { price: each[0].price, mixed: null } : { price: null, mixed: each }
     }
     return {
-      key, name: ls[0].name, code: codeOf(ls[0].maker_code), maker_code: ls[0].maker_code, quantity: ls[0].quantity,
+      key, name: ls[0].name, code: codeOf(ls[0].maker_code), maker_code: ls[0].maker_code, quantity: ls[0].quantity, tax_type_id: ls[0].tax_type_id,
       sheets: [...new Map(ls.map((l) => [l.sheet_id, { id: l.sheet_id, name: l.sheet_name }])).values()],
       cells,
     }
@@ -65,6 +66,8 @@ export async function priceTable(companyId: number) {
     /** 標準の単価が入っていない・ページで違う商品の数 */
     missing: def ? rows.filter((r) => r.cells[String(def.id)].price == null && !r.cells[String(def.id)].mixed).length : 0,
     mixed: rows.filter((r) => Object.values(r.cells).some((c) => c.mixed)).length,
+    /** 値付けの決まりに合っていない（税込のパック価格に端数が出る）料金の数 */
+    uneven: rows.reduce((n, r) => n + Object.values(r.cells).filter((c) => c.price != null && !checkPrice(c.price, r.quantity, r.tax_type_id).ok).length, 0),
   }
 }
 export type PriceTable = Awaited<ReturnType<typeof priceTable>>

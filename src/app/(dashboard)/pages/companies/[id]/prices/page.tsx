@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api, Crumbs, PRICE_STEPS, selectClass, StatusBadge, Steps, storeLabel, yen } from '@/components/pages/shared'
+import { checkPrice } from '@/lib/dp/pricing'
 import type { PriceCell, PriceTable } from '@/lib/dp/price-table'
 import { cn } from '@/lib/utils'
 
@@ -86,6 +87,7 @@ export default function PricesPage({ params }: { params: Promise<{ id: string }>
           {others.length > 0 && `「${others.map((o) => o.name).join('・')}」が空欄の商品は、標準の料金になります。`}
         </p>
         {t.missing > 0 && <p className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"><AlertTriangle className="h-4 w-4" />料金が入っていない商品が{t.missing}件あります。</p>}
+        {t.uneven > 0 && <p className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"><AlertTriangle className="h-4 w-4 shrink-0" />税込にすると1円未満の端数が出る料金が{t.uneven}件あります。料金の下の候補を押すと、端数の出ない料金に直せます（そのままでも保存・反映はできます）。</p>}
         {t.mixed > 0 && <p className="flex items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm text-muted-foreground"><AlertTriangle className="h-4 w-4 shrink-0" />ページによって料金が違う商品が{t.mixed}件あります。卸価格のページなど、わざと変えているならそのままで構いません（いまの料金のままBカートに出ます）。</p>}
         <div className="overflow-x-auto rounded-lg border bg-background">
           <table className="w-full min-w-[640px] text-sm">
@@ -110,9 +112,12 @@ export default function PricesPage({ params }: { params: Promise<{ id: string }>
                       <td key={p.id} className="px-2 py-1.5 text-right">
                         {c.mixed
                           ? <Mixed key={`${p.id}-m`} cell={c} onSave={(v) => setPrice(r.key, p.id, v)} />
-                          : <PriceInput key={`${p.id}-${c.price ?? ''}`} value={c.price ?? undefined} warn={p.is_default && c.price == null}
-                              placeholder={p.is_default ? '必須' : '標準と同じ'}
-                              onSave={(v) => { if (p.is_default && v == null) { toast.error('標準の料金は空にできません'); return } setPrice(r.key, p.id, v) }} />}
+                          : <>
+                              <PriceInput key={`${p.id}-${c.price ?? ''}`} value={c.price ?? undefined} warn={p.is_default && c.price == null}
+                                placeholder={p.is_default ? '必須' : '標準と同じ'}
+                                onSave={(v) => { if (p.is_default && v == null) { toast.error('標準の料金は空にできません'); return } setPrice(r.key, p.id, v) }} />
+                              {c.price != null && <PackNote unit={c.price} quantity={r.quantity} taxTypeId={r.tax_type_id} onPick={(v) => setPrice(r.key, p.id, v)} />}
+                            </>}
                       </td>
                     )
                   })}
@@ -172,6 +177,22 @@ function Mixed({ cell, onSave }: { cell: PriceCell; onSave: (v: number) => void 
           ? <span className="inline-flex items-center gap-1"><PriceInput value={undefined} placeholder="そろえる料金" warn onSave={(v) => { if (v != null) onSave(v) }} /><button type="button" onClick={() => setOpen(false)}>やめる</button></span>
           : <button type="button" className="underline decoration-dotted hover:text-foreground" onClick={() => setOpen(true)}>全ページ同じ料金にそろえる</button>}
       </div>
+    </div>
+  )
+}
+
+/** 単価の下に、パック価格（税抜・税込）を出す。税込に端数が出るときは、決まりに合う近い単価を候補に出す */
+function PackNote({ unit, quantity, taxTypeId, onPick }: { unit: number; quantity: number; taxTypeId: number; onPick: (v: number) => void }) {
+  const c = checkPrice(unit, quantity, taxTypeId)
+  if (c.ok) return quantity > 1 ? <div className="mt-0.5 text-xs text-muted-foreground">{quantity}入 {yen(c.pack_ex)}・税込 {yen(c.pack_in)}</div> : null
+  return (
+    <div className="mt-0.5 space-y-0.5 text-xs text-amber-800 dark:text-amber-300">
+      <div>{quantity > 1 ? `${quantity}入 ` : ''}{yen(c.pack_ex)}・税込 {yen(c.pack_in)}（端数）</div>
+      {c.candidates.map((k) => (
+        <button key={k.unit_price} type="button" className="block w-full text-right underline decoration-dotted hover:text-foreground" title={`税抜 ${yen(k.pack_ex)}・税込 ${yen(k.pack_in)}`} onClick={() => onPick(k.unit_price)}>
+          {yen(k.unit_price)} にする（税込 {yen(k.pack_in)}）
+        </button>
+      ))}
     </div>
   )
 }
