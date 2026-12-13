@@ -201,6 +201,7 @@ export function createExecutor({ runner, meta, tablePrefix = {}, rpc = {}, after
           // jsonb @> {a:1}：キーごとに一致
           s = Object.entries(value).map(([key, val]) => {
             params.push(typeof val === 'object' ? JSON.stringify(val) : val);
+            if (!/^[A-Za-z0-9_\-]+$/.test(key)) throw new PgrstError(`使えない JSON のキー: ${key}`);
             return typeof val === 'object' ? `json(json_extract(${expr}, '$.${key}')) = json(?)` : `json_extract(${expr}, '$.${key}') = ?`;
           }).join(' AND ') || '1 = 1';
         } else {
@@ -417,7 +418,10 @@ export function createExecutor({ runner, meta, tablePrefix = {}, rpc = {}, after
     if (spec.head) return { data: null, count };
     const ord = orderSql(table, 't', (spec.orders ?? []).filter((o) => !o.foreignTable));
     let lim = '';
-    if (spec.limit != null || spec.offset != null) lim = `LIMIT ${spec.limit ?? -1} OFFSET ${spec.offset ?? 0}`;
+    if (spec.limit != null || spec.offset != null) {
+      const int = (x, d) => { const n = x == null ? d : Number(x); if (!Number.isInteger(n) || n < -1) throw new PgrstError(`limit/offset が整数でない: ${x}`); return n; };
+      lim = `LIMIT ${int(spec.limit, -1)} OFFSET ${int(spec.offset, 0)}`;
+    }
     if (spec.single || spec.maybeSingle) lim = lim || 'LIMIT 2';
     const rows = await runner.all(`SELECT t.* FROM ${qi(table)} AS t ${where} ${ord} ${lim}`, params);
     const data = await shape(table, rows, items);

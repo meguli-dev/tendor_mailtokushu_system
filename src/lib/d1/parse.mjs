@@ -96,7 +96,10 @@ export function parseJsonPath(expr) {
   const path = [];
   let asText = false;
   for (let k = 1; k < parts.length; k += 2) {
-    path.push(parts[k + 1].trim().replace(/^'|'$/g, ''));
+    const seg = parts[k + 1].trim().replace(/^'|'$/g, '');
+    // JSON のキーは英数字・_・- だけ（SQL に埋め込むため）
+    if (!/^[A-Za-z0-9_\-]+$/.test(seg)) throw new Error(`使えない JSON のキー: ${seg}`);
+    path.push(seg);
     asText = parts[k] === '->>';
   }
   return { col, path, asText, last: path[path.length - 1] };

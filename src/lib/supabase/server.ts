@@ -19,7 +19,7 @@ function serverAuth() {
     },
     // ログイン画面（/api/auth/login）から：メール＋合言葉。Cloudflare Access を付けたら使わなくなる
     async signInWithPassword({ email, password }: { email: string; password: string }) {
-      const user = checkPasscode(password) ? await userByEmail(email) : null
+      const user = checkPasscode(email, password) ? await userByEmail(email) : null
       if (!user) return { data: { user: null, session: null }, error: { message: 'Invalid login credentials', status: 400 } }
       const s = await signSession(user.email)
       ;(await cookies()).set(SESSION_COOKIE, s.value, { httpOnly: true, secure: true, sameSite: 'lax', path: '/', expires: s.expires })

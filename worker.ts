@@ -1,5 +1,5 @@
 // Cloudflare 版の入口：OpenNext の Worker に、Cron（Vercel の crons の代わり）を足す
-// @ts-expect-error ビルドで作られる
+// @ts-ignore ビルドで作られる
 import handler from "./.open-next/worker.js";
 
 type Env = { CRON_SECRET?: string; WORKER_SELF_REFERENCE: { fetch(req: Request): Promise<Response> } };
@@ -23,5 +23,5 @@ export default {
   },
 };
 
-// @ts-expect-error ビルドで作られる
+// @ts-ignore ビルドで作られる
 export { DOQueueHandler, DOShardedTagCache, BucketCachePurge } from "./.open-next/worker.js";

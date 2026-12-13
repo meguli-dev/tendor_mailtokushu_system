@@ -89,9 +89,12 @@ export async function verifySession(cookie: string | undefined | null): Promise<
   return userByEmail(email)
 }
 
-export function checkPasscode(passcode: string) {
+// 合言葉ログインは Cloudflare Access を付けるまでのつなぎ。共通の合言葉なので、使えるメールを PORTAL_PASSCODE_EMAILS（カンマ区切り）に絞る。
+// Access を付けたら PORTAL_LOGIN_PASSCODE を消して、この経路を閉じる
+export function checkPasscode(email: string, passcode: string) {
   const want = process.env.PORTAL_LOGIN_PASSCODE
-  if (!want) return false
+  const allowed = (process.env.PORTAL_PASSCODE_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+  if (!want || !allowed.includes(email.trim().toLowerCase())) return false
   return timingSafeEqualStr(passcode, want)
 }
 
