@@ -11,6 +11,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { FREIGHT_SEPARATE_MARK, type Freight, type SheetKind } from './constants'
 import { DpError, type DpCtx } from './errors'
+import { priceRuleMessage } from './pricing'
 import { bcart, type BcartSet } from './bcart'
 import { imageCandidates } from './image-candidates'
 import { fixOldDomain, hasOldDomain, withImage, withoutImage } from './images'
@@ -488,11 +489,17 @@ export async function removeLine(lineId: number, ctx: DpCtx, sheetId?: number) {
 /** 価格を入れる。unit_price=null で消す（標準は消せない） */
 export async function setPrices(sheetId: number, entries: Array<{ line_id: number; prices: PriceInput }>, ctx: DpCtx) {
   const sheet = must(await db().from('dp_sheets').select('id, company_id').eq('id', sheetId).maybeSingle(), '注文表') as { id: number; company_id: number }
-  const lineIds = new Set(((await db().from('dp_sheet_lines').select('id').eq('sheet_id', sheetId)).data ?? []).map((l) => l.id))
+  const lineRows = ((await db().from('dp_sheet_lines').select('id, name, quantity, tax_type_id, dp_prices(price_list_id, unit_price)').eq('sheet_id', sheetId)).data ?? []) as unknown as
+    Array<{ id: number; name: string; quantity: number; tax_type_id: number; dp_prices: Array<{ price_list_id: number; unit_price: number }> }>
+  const lineIds = new Set(lineRows.map((l) => l.id))
+  const lineInfo = new Map(lineRows.map((l) => [l.id, { name: l.name, quantity: l.quantity, tax_type_id: l.tax_type_id, prices: new Map(l.dp_prices.map((p) => [p.price_list_id, Number(p.unit_price)])) }]))
   const defaultList = must(await db().from('dp_price_lists').select('id').eq('company_id', sheet.company_id).eq('is_default', true).maybeSingle(), '標準価格表') as { id: number }
   for (const e of entries) {
     if (!lineIds.has(e.line_id)) throw new DpError(`この注文表の行ではありません: ${e.line_id}`)
+    const line = lineInfo.get(e.line_id)!
     for (const [pl, v] of await resolvePriceLists(sheet.company_id, e.prices)) {
+      // 新しく入れる料金は、値付けの決まりに合うものだけ（前と同じ値はそのまま通す）
+      if (v != null && v !== line.prices.get(pl)) { const msg = priceRuleMessage(v, line.quantity, line.tax_type_id); if (msg) throw new DpError(`${line.name}: ${msg}`) }
       if (v == null) {
         if (pl === defaultList.id) throw new DpError('標準の価格は消せません')
         await db().from('dp_prices').delete().eq('line_id', e.line_id).eq('price_list_id', pl)

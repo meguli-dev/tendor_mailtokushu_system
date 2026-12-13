@@ -83,11 +83,10 @@ export default function PricesPage({ params }: { params: Promise<{ id: string }>
       <section className="space-y-2">
         <h2 className="font-semibold">2. 料金（{t.rows.length}商品）</h2>
         <p className="text-xs text-muted-foreground">
-          単価は1個（1枚）あたり・税抜。入れるとすぐ保存され、その商品を載せているページすべてに効きます。
+          単価は1個（1枚）あたり・税抜。入れるとすぐ保存され、その商品を載せているページすべてに効きます。税込に1円未満の端数が出ない料金にします（単価 × 入数が10円単位。食品など8%の商品は50円単位）。
           {others.length > 0 && `「${others.map((o) => o.name).join('・')}」が空欄の商品は、標準の料金になります。`}
         </p>
         {t.missing > 0 && <p className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"><AlertTriangle className="h-4 w-4" />料金が入っていない商品が{t.missing}件あります。</p>}
-        {t.uneven > 0 && <p className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"><AlertTriangle className="h-4 w-4 shrink-0" />税込にすると1円未満の端数が出る料金が{t.uneven}件あります。料金の下の候補を押すと、端数の出ない料金に直せます（そのままでも保存・反映はできます）。</p>}
         {t.mixed > 0 && <p className="flex items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm text-muted-foreground"><AlertTriangle className="h-4 w-4 shrink-0" />ページによって料金が違う商品が{t.mixed}件あります。卸価格のページなど、わざと変えているならそのままで構いません（いまの料金のままBカートに出ます）。</p>}
         <div className="overflow-x-auto rounded-lg border bg-background">
           <table className="w-full min-w-[640px] text-sm">
@@ -112,12 +111,7 @@ export default function PricesPage({ params }: { params: Promise<{ id: string }>
                       <td key={p.id} className="px-2 py-1.5 text-right">
                         {c.mixed
                           ? <Mixed key={`${p.id}-m`} cell={c} onSave={(v) => setPrice(r.key, p.id, v)} />
-                          : <>
-                              <PriceInput key={`${p.id}-${c.price ?? ''}`} value={c.price ?? undefined} warn={p.is_default && c.price == null}
-                                placeholder={p.is_default ? '必須' : '標準と同じ'}
-                                onSave={(v) => { if (p.is_default && v == null) { toast.error('標準の料金は空にできません'); return } setPrice(r.key, p.id, v) }} />
-                              {c.price != null && <PackNote unit={c.price} quantity={r.quantity} taxTypeId={r.tax_type_id} onPick={(v) => setPrice(r.key, p.id, v)} />}
-                            </>}
+                          : <PriceCellInput value={c.price} isDefault={p.is_default} quantity={r.quantity} taxTypeId={r.tax_type_id} onSave={(v) => setPrice(r.key, p.id, v)} />}
                       </td>
                     )
                   })}
@@ -181,19 +175,36 @@ function Mixed({ cell, onSave }: { cell: PriceCell; onSave: (v: number) => void 
   )
 }
 
-/** 単価の下に、パック価格（税抜・税込）を出す。税込に端数が出るときは、決まりに合う近い単価を候補に出す */
-function PackNote({ unit, quantity, taxTypeId, onPick }: { unit: number; quantity: number; taxTypeId: number; onPick: (v: number) => void }) {
-  const c = checkPrice(unit, quantity, taxTypeId)
-  if (c.ok) return quantity > 1 ? <div className="mt-0.5 text-xs text-muted-foreground">{quantity}入 {yen(c.pack_ex)}・税込 {yen(c.pack_in)}</div> : null
+/** 料金の入力欄。下にパック価格（税抜・税込）を出す。決まりに合わない料金は保存せず、近い料金の候補を出す。前からある料金はそのまま */
+function PriceCellInput({ value, isDefault, quantity, taxTypeId, onSave }: { value: number | null; isDefault: boolean; quantity: number; taxTypeId: number; onSave: (v: number | null) => void }) {
+  const [rejected, setRejected] = useState<number | null>(null)
+  const shown = rejected ?? value
+  const c = shown != null ? checkPrice(shown, quantity, taxTypeId) : null
   return (
-    <div className="mt-0.5 space-y-0.5 text-xs text-amber-800 dark:text-amber-300">
-      <div>{quantity > 1 ? `${quantity}入 ` : ''}{yen(c.pack_ex)}・税込 {yen(c.pack_in)}（端数）</div>
-      {c.candidates.map((k) => (
-        <button key={k.unit_price} type="button" className="block w-full text-right underline decoration-dotted hover:text-foreground" title={`税抜 ${yen(k.pack_ex)}・税込 ${yen(k.pack_in)}`} onClick={() => onPick(k.unit_price)}>
-          {yen(k.unit_price)} にする（税込 {yen(k.pack_in)}）
-        </button>
-      ))}
-    </div>
+    <>
+      <PriceInput key={`${value ?? ''}-${rejected ?? ''}`} value={shown ?? undefined} warn={(isDefault && value == null) || rejected != null}
+        placeholder={isDefault ? '必須' : '標準と同じ'}
+        onSave={(v) => {
+          if (isDefault && v == null) { toast.error('標準の料金は空にできません'); return }
+          if (v != null && v !== value && !checkPrice(v, quantity, taxTypeId).ok) { setRejected(v); return }
+          setRejected(null)
+          if (v !== value) onSave(v)
+        }} />
+      {c && rejected == null && (quantity > 1 || !c.ok) && (
+        <div className="mt-0.5 text-xs text-muted-foreground">{quantity > 1 ? `${quantity}入 ${yen(c.pack_ex)}・` : ''}税込 {yen(c.pack_in)}</div>
+      )}
+      {c && rejected != null && (
+        <div className="ml-auto mt-0.5 w-56 space-y-0.5 text-right text-xs text-amber-800 dark:text-amber-300">
+          <div>まだ保存していません。税込が {yen(c.pack_in)} になり、端数が出ます（税抜のパック価格は{c.step}円単位）</div>
+          {c.candidates.map((k) => (
+            <button key={k.unit_price} type="button" className="block w-full underline decoration-dotted hover:text-foreground" onClick={() => { setRejected(null); onSave(k.unit_price) }}>
+              {yen(k.unit_price)} にする（税込 {yen(k.pack_in)}）
+            </button>
+          ))}
+          <button type="button" className="block w-full text-muted-foreground hover:text-foreground" onClick={() => setRejected(null)}>やめる（{value != null ? yen(value) : '空欄'} に戻す）</button>
+        </div>
+      )}
+    </>
   )
 }
 

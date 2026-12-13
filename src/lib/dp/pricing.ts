@@ -43,3 +43,11 @@ export function checkPrice(unitPrice: number, quantity: number, taxTypeId?: numb
   }
   return { pack_ex: packSen / 100, pack_in: inOf(packSen), ok, step, candidates }
 }
+
+/** 決まりに合わない単価を入れようとしたときの文言（画面・API・Claude 共通） */
+export function priceRuleMessage(unitPrice: number, quantity: number, taxTypeId?: number | null): string | null {
+  const c = checkPrice(unitPrice, quantity, taxTypeId)
+  if (c.ok) return null
+  const cand = c.candidates.map((k) => `${k.unit_price}円（税込 ${k.pack_in.toLocaleString('ja-JP')}円）`).join(' か ')
+  return `この料金だと税込が ${c.pack_in.toLocaleString('ja-JP')}円になり、1円未満の端数が出ます。税抜のパック価格（単価 × 入数）を${c.step}円単位にしてください${cand ? `。近い料金: ${cand}` : ''}`
+}

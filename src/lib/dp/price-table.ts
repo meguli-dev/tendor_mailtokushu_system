@@ -5,7 +5,7 @@
 import { d1All, d1Batch } from '@/lib/d1/server-db'
 import { DpError, type DpCtx } from './errors'
 import { getCompany, logEvent } from './service'
-import { checkPrice } from './pricing'
+import { checkPrice, priceRuleMessage } from './pricing'
 import { codeOf, productKey } from './views'
 
 interface LineRow { id: number; sheet_id: number; sheet_name: string; name: string; quantity: number; maker_code: string | null; tax_type_id: number }
@@ -66,7 +66,7 @@ export async function priceTable(companyId: number) {
     /** 標準の単価が入っていない・ページで違う商品の数 */
     missing: def ? rows.filter((r) => r.cells[String(def.id)].price == null && !r.cells[String(def.id)].mixed).length : 0,
     mixed: rows.filter((r) => Object.values(r.cells).some((c) => c.mixed)).length,
-    /** 値付けの決まりに合っていない（税込のパック価格に端数が出る）料金の数 */
+    /** 値付けの決まりより前からある、税込のパック価格に端数が出る料金の数（直さない） */
     uneven: rows.reduce((n, r) => n + Object.values(r.cells).filter((c) => c.price != null && !checkPrice(c.price, r.quantity, r.tax_type_id).ok).length, 0),
   }
 }
@@ -81,6 +81,8 @@ export async function setGroupPrice(companyId: number, key: string, priceListId:
 
   const lines = (await groupLines(companyId)).filter((l) => rowKey(l) === key)
   if (!lines.length) throw new DpError('この商品は、どのページにも載っていません', 404)
+  // 新しく入れる料金は、値付けの決まり（税込に端数を出さない）に合うものだけ。前からある料金はそのまま
+  if (value != null) { const msg = priceRuleMessage(value, lines[0].quantity, lines[0].tax_type_id); if (msg) throw new DpError(msg) }
   const priceOf = new Map((await groupPrices(companyId)).filter((p) => p.price_list_id === priceListId).map((p) => [p.line_id, Number(p.unit_price)]))
   const changed = lines.filter((l) => (priceOf.get(l.id) ?? null) !== value)
   if (changed.length) {
