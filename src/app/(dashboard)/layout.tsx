@@ -1,4 +1,4 @@
-import { Header } from '@/components/layout/header'
+import { Sidebar } from '@/components/layout/sidebar'
 import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -14,9 +14,11 @@ export default async function DashboardLayout({
   const salesOnly = user?.app_metadata?.portal_role === 'sales'
 
   return (
-    <div className="min-h-screen bg-muted/30">
-      <Header salesOnly={salesOnly} />
-      <main className="container mx-auto px-4 py-6">{children}</main>
+    <div className="flex min-h-screen bg-muted/30">
+      <Sidebar salesOnly={salesOnly} />
+      <main className="min-w-0 flex-1 px-6 py-6">
+        <div className="mx-auto max-w-7xl">{children}</div>
+      </main>
     </div>
   )
 }
