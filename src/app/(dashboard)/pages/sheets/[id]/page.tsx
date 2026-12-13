@@ -30,7 +30,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
   const fromTab = from?.href.startsWith('/pages/stores') ? { href: '/pages/stores', label: '店舗' } : from?.href.startsWith('/pages/products') ? { href: '/pages/products', label: '商品' } : null
   const me = useMe()
   const router = useRouter()
-  const [confirming, setConfirming] = useState<'refresh' | 'delete' | null>(null)
+  const [confirming, setConfirming] = useState<'refresh' | 'delete' | 'cancel' | null>(null)
   const [moving, setMoving] = useState(false)
   const [imgLine, setImgLine] = useState<SheetLine | null>(null)
   const [s, setS] = useState<SheetDetail | null>(null)
@@ -206,6 +206,17 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
           <p className="text-sm text-muted-foreground">
             {active.length === 0 ? '先に商品を追加してください。' : noPrice > 0 ? `料金が入っていない商品が${noPrice}件あります。` : '商品と料金を入れ終わったら押します。まだBカートには出ません（次に内容を確かめてから反映します）。'}
           </p>
+          {s.status === 'changed' && (
+            <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
+              {confirming === 'cancel' ? (
+                <>
+                  <span>追加・変更した内容を取り消して、Bカートに出ている内容に戻します。</span>
+                  <Button size="sm" variant="destructive" onClick={async () => { setConfirming(null); await act({ action: 'refresh' }); toast.success('変更を取り消しました') }}>取り消す</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>やめる</Button>
+                </>
+              ) : <Button variant="outline" onClick={() => setConfirming('cancel')}><X className="h-4 w-4" />キャンセル（変更を取り消す）</Button>}
+            </div>
+          )}
         </section>
       )}
 
@@ -242,11 +253,14 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
               </details>
             )}
             {!plan.blocked && plan.ops.length === 0 && <p className="text-sm text-muted-foreground">Bカートに出ている内容と同じです。反映するものはありません。</p>}
-            {!plan.blocked && plan.ops.length > 0 && (
-              me?.can_apply
-                ? <Button onClick={apply} disabled={applying}>{applying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}Bカートに反映する</Button>
-                : <p className="text-sm text-muted-foreground">反映は管理者が行います。</p>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {!plan.blocked && plan.ops.length > 0 && (
+                me?.can_apply
+                  ? <Button onClick={apply} disabled={applying}>{applying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}Bカートに反映する</Button>
+                  : <p className="text-sm text-muted-foreground">反映は管理者が行います。</p>
+              )}
+              <Button variant="outline" disabled={applying} onClick={() => setPlan(null)}><X className="h-4 w-4" />キャンセル（確定前に戻る）</Button>
+            </div>
           </div>
         )}
 
