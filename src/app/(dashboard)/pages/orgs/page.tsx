@@ -58,7 +58,7 @@ export default function OrgsPage() {
         </div>
       ) : (
         <>
-          <SearchBox q={q} setQ={setQ} onSearch={load} placeholder="会社名・店舗名・会員IDで探す" />
+          <SearchBox q={q} setQ={setQ} onSearch={load} placeholder="会社名・店舗名・専用ページ名・会員IDで探す" />
           <div className="rounded-lg border bg-background">
             {!data && <Spinner />}
             {data?.orgs.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">見つかりませんでした。</p>}

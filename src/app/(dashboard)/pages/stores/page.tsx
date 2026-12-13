@@ -15,7 +15,7 @@ export default function StoresPage() {
         <h1 className="text-2xl font-bold">店舗</h1>
         <p className="text-sm text-muted-foreground">店舗を選ぶと、その店舗が発注するときに見えている専用ページと単価が出ます。問い合わせの電話を受けたときなどに使います。</p>
       </div>
-      <SearchBox q={q} setQ={setQ} onSearch={load} placeholder="店舗名・都道府県・会社名・会員IDで探す" />
+      <SearchBox q={q} setQ={setQ} onSearch={load} placeholder="店舗名・都道府県・会社名・専用ページ名・会員IDで探す" />
       <div className="rounded-lg border bg-background">
         {!data && <Spinner />}
         {data?.stores.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">見つかりませんでした。会社の登録がまだのときは「会社」から登録してください。</p>}

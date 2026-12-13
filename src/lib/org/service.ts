@@ -248,17 +248,19 @@ export const patternOf = (kind: string, logins: number) => (kind === 'agent' ? '
 
 /** 会社一覧。q は会社名・本部・店舗名・会員ID。専用ページの多い順 */
 export async function listOrgs(q?: string) {
-  const [orgs, logins, stores, pages] = await Promise.all([
+  const [orgs, logins, stores, pages, pageNames] = await Promise.all([
     d1All<OrgRow>('SELECT id, name, kind, hq_name, note FROM dp_orgs WHERE merged_into IS NULL'),
     d1All<{ org_id: number; customer_id: number; comp_name: string | null }>(`SELECT l.org_id, l.customer_id, c.comp_name FROM dp_logins l LEFT JOIN dp_bcart_customers c ON c.id = l.customer_id WHERE l.status = 'ok'`),
     d1All<{ org_id: number; name: string; pref: string | null }>(`SELECT org_id, name, pref FROM dp_stores WHERE status = 'ok' AND gone_at IS NULL`),
     d1All<{ org_id: number; n: number }>(`SELECT l.org_id, count(DISTINCT ss.sheet_id) n FROM dp_sheet_stores ss JOIN dp_logins l ON l.customer_id = ss.customer_id AND l.status = 'ok' GROUP BY l.org_id`),
+    d1All<{ org_id: number; name: string; grp: string }>(`SELECT DISTINCT l.org_id, s.name, g.name grp FROM dp_sheet_stores ss JOIN dp_logins l ON l.customer_id = ss.customer_id AND l.status = 'ok' JOIN dp_sheets s ON s.id = ss.sheet_id JOIN dp_companies g ON g.id = s.company_id`),
   ])
   const agg = new Map<number, { logins: number; stores: number; pages: number; hay: string[]; sample: string[] }>()
   const of = (id: number) => agg.get(id) ?? agg.set(id, { logins: 0, stores: 0, pages: 0, hay: [], sample: [] }).get(id)!
   logins.forEach((l) => { const a = of(l.org_id); a.logins++; a.hay.push(String(l.customer_id), norm(l.comp_name)) })
   stores.forEach((s) => { const a = of(s.org_id); a.stores++; a.hay.push(norm(s.name)); if (a.sample.length < 3) a.sample.push(s.name) })
   pages.forEach((p) => { of(p.org_id).pages = p.n })
+  pageNames.forEach((p) => { of(p.org_id).hay.push(norm(p.name), norm(p.grp)) })
   const ws = words(q)
   const rows = orgs.map((o) => {
     const a = of(o.id)
@@ -327,10 +329,14 @@ export async function orgDetail(id: number) {
 export async function listStores(q?: string) {
   const rows = await d1All<{ id: number; name: string; pref: string | null; customer_id: number; destination_id: number | null; org_id: number; org_name: string; gone_at: string | null }>(
     `SELECT s.id, s.name, s.pref, s.customer_id, s.destination_id, s.org_id, o.name org_name, s.gone_at FROM dp_stores s JOIN dp_orgs o ON o.id = s.org_id WHERE s.status = 'ok'`)
-  const pages = new Map((await d1All<{ customer_id: number; n: number }>('SELECT customer_id, count(*) n FROM dp_sheet_stores GROUP BY customer_id')).map((r) => [r.customer_id, r.n]))
+  const pages = new Map<number, { n: number; hay: string }>()
+  for (const r of await d1All<{ customer_id: number; name: string; grp: string }>('SELECT ss.customer_id, s.name, g.name grp FROM dp_sheet_stores ss JOIN dp_sheets s ON s.id = ss.sheet_id JOIN dp_companies g ON g.id = s.company_id')) {
+    const p = pages.get(r.customer_id) ?? pages.set(r.customer_id, { n: 0, hay: '' }).get(r.customer_id)!
+    p.n++; p.hay += ` ${norm(r.name)} ${norm(r.grp)}`
+  }
   const ws = words(q)
-  const hit = rows.filter((r) => { const hay = `${norm(r.name)} ${norm(r.pref)} ${norm(r.org_name)} ${r.customer_id}`; return ws.every((w) => hay.includes(w)) })
-    .map((r) => ({ ...r, gone: !!r.gone_at, login_pages: pages.get(r.customer_id) ?? 0 }))
+  const hit = rows.filter((r) => { const hay = `${norm(r.name)} ${norm(r.pref)} ${norm(r.org_name)} ${r.customer_id}${pages.get(r.customer_id)?.hay ?? ''}`; return ws.every((w) => hay.includes(w)) })
+    .map((r) => ({ ...r, gone: !!r.gone_at, login_pages: pages.get(r.customer_id)?.n ?? 0 }))
     .sort((a, b) => Number(a.gone) - Number(b.gone) || b.login_pages - a.login_pages || a.name.localeCompare(b.name, 'ja'))
   return { total: hit.length, stores: hit.slice(0, 300) }
 }
