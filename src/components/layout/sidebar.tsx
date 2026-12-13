@@ -40,7 +40,7 @@ const GROUPS: Group[] = [
   },
   {
     title: '専用ページ',
-    items: [{ href: '/pages', label: '専用ページ', icon: LayoutList, match: (p) => p.startsWith('/pages') }],
+    items: [{ href: '/pages/orgs', label: '専用ページ', icon: LayoutList, match: (p) => p.startsWith('/pages') }],
   },
   {
     title: '管理',

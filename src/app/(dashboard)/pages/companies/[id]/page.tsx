@@ -40,7 +40,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
   return (
     <div className="space-y-5">
       <div className="space-y-1">
-        <Crumbs items={[{ href: '/pages', label: '企業' }, { label: c.name }]} />
+        <Crumbs items={[{ href: '/pages', label: '専用ページ' }, { label: c.name }]} />
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-2xl font-bold">{c.name}</h1>
           <Steps current={1} />
@@ -75,15 +75,15 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-semibold">店舗（{c.stores.length}）</h2>
-            <p className="text-xs text-muted-foreground">店舗名を押すと、その店舗に見えているページと単価が出ます</p>
+            <h2 className="font-semibold">見せる会員（{c.stores.length}）</h2>
+            <p className="text-xs text-muted-foreground">専用ページを見せる容器ナビの会員です。名前を押すと、その会員に見えているページと単価が出ます</p>
           </div>
-          <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" />店舗を追加</Button>
+          <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" />会員を追加</Button>
         </div>
         <div className="overflow-x-auto rounded-lg border bg-background">
           <table className="w-full text-sm">
             <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-              <tr><th className="px-3 py-2">店舗</th><th className="px-3 py-2">会員ID</th><th className="px-3 py-2">区分</th><th className="px-3 py-2">使う価格表</th><th className="w-10" /></tr>
+              <tr><th className="px-3 py-2">会員</th><th className="px-3 py-2">会員ID</th><th className="px-3 py-2">区分</th><th className="px-3 py-2">使う価格表</th><th className="w-10" /></tr>
             </thead>
             <tbody>
               {c.stores.map((s) => (
@@ -106,7 +106,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
                     </select>
                   </td>
                   <td className="px-2 py-2">
-                    <Button variant="ghost" size="sm" title="この企業から外す" onClick={() => act({ action: 'remove_store', customer_id: s.customer_id }, '店舗を外しました')}><X className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="sm" title="このグループから外す" onClick={() => act({ action: 'remove_store', customer_id: s.customer_id }, '店舗を外しました')}><X className="h-4 w-4" /></Button>
                   </td>
                 </tr>
               ))}
@@ -153,7 +153,7 @@ function AddStoresDialog({ open, onOpenChange, exclude, onAdd }: { open: boolean
   return (
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) setSel([]) }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader><DialogTitle>店舗を追加</DialogTitle><DialogDescription>Bカートの会員を探して選びます。</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>会員を追加</DialogTitle><DialogDescription>Bカートの会員を探して選びます。</DialogDescription></DialogHeader>
         <CustomerPicker selected={sel} onChange={setSel} exclude={exclude} />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>やめる</Button>

@@ -62,22 +62,22 @@ export default function PagesHome() {
           <h1 className="text-2xl font-bold">専用ページ</h1>
           <Steps current={1} />
         </div>
-        <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" />企業を登録</Button>
+        <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" />グループを追加</Button>
       </div>
 
       <div className="flex gap-2 rounded-lg border bg-background p-3">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load(q.trim())} placeholder="企業名・ページ名・店舗名・会員IDで探す" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load(q.trim())} placeholder="グループ名・ページ名・会員名・会員IDで探す" />
         <Button variant="outline" onClick={() => load(q.trim())}><Search className="h-4 w-4" /></Button>
       </div>
 
       <div className="rounded-lg border bg-background">
         {rows === null && <div className="flex justify-center p-8"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>}
-        {rows?.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">企業がまだありません。「企業を登録」から始めてください。</p>}
+        {rows?.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">専用ページがまだありません。「グループを追加」から始めてください。</p>}
         {rows?.map((c) => (
           <div key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-3 last:border-b-0 hover:bg-muted/40">
             <Link href={`/pages/companies/${c.id}`} className="min-w-[200px] flex-1">
               <div className="font-medium hover:underline">{c.name}</div>
-              <div className="text-xs text-muted-foreground">店舗 {c.store_count}・更新 {fmtDateTime(c.updated_at)}</div>
+              <div className="text-xs text-muted-foreground">見せる会員 {c.store_count}・更新 {fmtDateTime(c.updated_at)}</div>
             </Link>
             <div className="flex flex-col items-end gap-1">
               {c.sheets.length === 0 && <span className="text-xs text-muted-foreground">注文表なし</span>}
@@ -123,7 +123,7 @@ function CreateCompanyDialog({ open, onOpenChange, onCreated }: { open: boolean;
     setSaving(true)
     try {
       const c = await api<{ id: number }>('/api/pages/companies', { method: 'POST', json: { name, customer_ids: stores.map((s) => s.id) } })
-      toast.success('企業を登録しました')
+      toast.success('グループを追加しました')
       onOpenChange(false); setName(''); setStores([])
       onCreated(c.id)
     } catch { /* toast済み */ } finally { setSaving(false) }
@@ -133,16 +133,16 @@ function CreateCompanyDialog({ open, onOpenChange, onCreated }: { open: boolean;
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>企業を登録</DialogTitle>
-          <DialogDescription>企業名を入れて、Bカートの会員（店舗）を選びます。店舗はあとから追加できます。</DialogDescription>
+          <DialogTitle>グループを追加</DialogTitle>
+          <DialogDescription>グループ名（会社名など）を入れて、専用ページを見せる容器ナビの会員を選びます。会員はあとから追加できます。</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1">
-            <label className="text-sm font-medium">企業名</label>
+            <label className="text-sm font-medium">グループ名</label>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="例: 株式会社〇〇" />
           </div>
           <div className="space-y-1">
-            <label className="text-sm font-medium">店舗（Bカート会員）</label>
+            <label className="text-sm font-medium">見せる会員（容器ナビのログイン）</label>
             <CustomerPicker selected={stores} onChange={(v) => { setStores(v); if (!name && v[0]?.comp_name) setName(v[0].comp_name) }} />
           </div>
         </div>

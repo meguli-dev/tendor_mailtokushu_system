@@ -111,6 +111,20 @@ export interface BcartCustomer {
   address2: string | null
   tel: string | null
   price_group_id: number | null
+  email?: string | null
+  created_at?: string | null
+}
+
+/** 配送先（other_addresses）。店舗名はここにある */
+export interface BcartDestination {
+  id: number
+  customer_id: number
+  destination_code: string | null
+  comp_name: string | null
+  department: string | null
+  pref: string | null
+  address1: string | null
+  address2: string | null
 }
 
 export const getProduct = async (id: number) => (await bcart<{ product: BcartProduct }>('GET', `/products/${id}`)).product

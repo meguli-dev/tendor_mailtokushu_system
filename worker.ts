@@ -6,6 +6,8 @@ type Env = { CRON_SECRET?: string; WORKER_SELF_REFERENCE: { fetch(req: Request):
 
 // wrangler.jsonc の triggers.crons と対応（UTC）
 const CRON_ROUTES: Record<string, string> = {
+  // 毎朝6時（JST）：容器ナビの会員・配送先を読み、新しい会員を確認待ちに入れて知らせる
+  "0 21 * * *": "/api/cron/org-sync",
   // SFA（朝のまとめ・Chatwork取込・LINE）は12/13に外した。メール配信を使い始めるときは mail-dispatch をここと wrangler.jsonc に追加する
 };
 

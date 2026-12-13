@@ -15,8 +15,8 @@ async function upsertChunks(table: string, rows: Record<string, unknown>[]) {
   }
 }
 
-export async function syncCustomers() {
-  const list = await bcartAll<BcartCustomer>('customers', 'customers')
+export async function syncCustomers(given?: BcartCustomer[]) {
+  const list = given ?? await bcartAll<BcartCustomer>('customers', 'customers')
   const now = new Date().toISOString()
   await upsertChunks('dp_bcart_customers', list.map((c) => ({
     id: c.id,

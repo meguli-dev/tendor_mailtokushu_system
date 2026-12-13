@@ -24,6 +24,14 @@ export async function d1All<T = Record<string, unknown>>(sql: string, params: un
   return (await d1Runner(getD1()).all(sql, params)) as T[]
 }
 
+/** SQL をまとめて流す（1つのトランザクション。1文のバインドは100個まで） */
+export async function d1Batch(statements: Array<{ sql: string; params?: unknown[] }>, chunk = 50): Promise<void> {
+  const runner = d1Runner(getD1())
+  for (let i = 0; i < statements.length; i += chunk) {
+    await runner.batch(statements.slice(i, i + chunk).map((s) => ({ sql: s.sql, params: s.params ?? [] })))
+  }
+}
+
 // auth は呼び出し側で差し込む（supabase/server.ts・admin.ts）
 export function createD1Client(auth: unknown): SupabaseClient {
   return createPgrstClient((spec: Record<string, unknown>) => d1Execute(spec), { auth }) as unknown as SupabaseClient

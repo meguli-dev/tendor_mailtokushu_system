@@ -22,7 +22,7 @@ export function StatusBadge({ status }: { status: SheetStatus }) {
 }
 
 export function Steps({ current }: { current: 1 | 2 | 3 }) {
-  const steps = ['企業を選ぶ', '商品と価格を入れる', 'Bカートに反映']
+  const steps = ['会社を選ぶ', '商品と価格を入れる', 'Bカートに反映']
   return (
     <ol className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       {steps.map((s, i) => (
