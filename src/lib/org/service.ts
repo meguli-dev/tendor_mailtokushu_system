@@ -459,3 +459,14 @@ export async function takeUnnotified() {
   if (rows.length) await d1Batch([{ sql: `UPDATE dp_logins SET notified_at = ? WHERE status = 'pending' AND notified_at IS NULL`, params: [now()] }])
   return rows
 }
+
+/** その会員たちと同じ会社の、発注する会員（ログイン）のID。専用ページを見せる相手を選ぶときに使う */
+export async function sameOrgCustomerIds(customerIds: number[]): Promise<number[]> {
+  const ids = customerIds.slice(0, 80)
+  if (!ids.length) return []
+  const rows = await d1All<{ customer_id: number }>(
+    `SELECT l.customer_id FROM dp_logins l JOIN dp_bcart_customers c ON c.id = l.customer_id
+     WHERE l.status = 'ok' AND c.gone_at IS NULL AND l.org_id IN (SELECT org_id FROM dp_logins WHERE status = 'ok' AND customer_id IN (${ids.map(() => '?').join(',')}))
+     ORDER BY l.customer_id LIMIT 500`, ids)
+  return rows.map((r) => r.customer_id)
+}

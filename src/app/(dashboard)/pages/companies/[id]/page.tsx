@@ -153,11 +153,11 @@ function AddStoresDialog({ open, onOpenChange, exclude, onAdd }: { open: boolean
   return (
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) setSel([]) }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader><DialogTitle>会員を追加</DialogTitle><DialogDescription>Bカートの会員を探して選びます。</DialogDescription></DialogHeader>
-        <CustomerPicker selected={sel} onChange={setSel} exclude={exclude} />
+        <DialogHeader><DialogTitle>会員を追加</DialogTitle><DialogDescription>この専用ページと同じ会社の会員から選びます。</DialogDescription></DialogHeader>
+        <CustomerPicker selected={sel} onChange={setSel} exclude={exclude} sameAs={exclude} />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>やめる</Button>
-          <Button disabled={!sel.length} onClick={async () => { await onAdd(sel.map((s) => s.id)); setSel([]) }}>{sel.length}店舗を追加</Button>
+          <Button disabled={!sel.length} onClick={async () => { await onAdd(sel.map((s) => s.id)); setSel([]) }}>{sel.length}件を追加</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
