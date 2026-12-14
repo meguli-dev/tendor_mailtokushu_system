@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: '容器なび メルマガビルダー',
+  title: 'テンドール物流業務ポータル',
   description: 'メルマガ・特集ページHTML生成ツール',
 }
 

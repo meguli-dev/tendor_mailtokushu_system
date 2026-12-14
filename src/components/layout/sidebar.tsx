@@ -55,15 +55,10 @@ export function Sidebar({ salesOnly = false }: { salesOnly?: boolean }) {
   const groups = salesOnly ? GROUPS.filter((g) => g.sales) : GROUPS
 
   async function handleLogout() {
-    await fetch('/api/auth/logout', { method: 'POST' })
-    // メール認証（Cloudflare Access）の側も切らないと、すぐ入り直した扱いになる
-    const local = ['localhost', '127.0.0.1'].includes(window.location.hostname)
-    if (local) {
-      router.push('/login')
-      router.refresh()
-    } else {
-      window.location.href = '/cdn-cgi/access/logout'
-    }
+    const res = await fetch('/api/auth/logout', { method: 'POST' })
+    const data = (await res.json().catch(() => ({}))) as { access?: boolean }
+    // Cloudflare Access が前に付いているあいだは、そちらの認証も切らないと、すぐ入り直した扱いになる
+    window.location.href = data.access ? '/cdn-cgi/access/logout' : '/login'
   }
 
   return (

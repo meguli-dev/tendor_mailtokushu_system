@@ -1,6 +1,6 @@
 // Cloudflare 版のログイン（Supabase Auth の置き換え）
 // 1) Cloudflare Access を前に置いたとき：Cf-Access-Jwt-Assertion を検証してメールを取る（CF_ACCESS_TEAM_DOMAIN・CF_ACCESS_AUD があるとき）
-// 2) Access を付けるまでの間：ログイン画面でメール＋合言葉（PORTAL_LOGIN_PASSCODE）→ 署名付き Cookie（PORTAL_SESSION_SECRET）
+// 2) ログイン画面：メールに届く6桁のコード（lib/auth/code.ts）→ 署名付き Cookie（PORTAL_SESSION_SECRET）
 // どちらも、D1 の users（Supabase の auth.users を写したもの）に登録のあるメールだけ通す。id・app_metadata は Supabase の時と同じ値
 import { d1All } from '@/lib/d1/server-db'
 
@@ -90,15 +90,6 @@ export async function verifySession(cookie: string | undefined | null): Promise<
   const [email, exp] = body.split('|')
   if (!email || Number(exp) < Date.now()) return null
   return userByEmail(email)
-}
-
-// 合言葉ログインは Cloudflare Access を付けるまでのつなぎ。共通の合言葉なので、使えるメールを PORTAL_PASSCODE_EMAILS（カンマ区切り）に絞る。
-// Access を付けたら PORTAL_LOGIN_PASSCODE を消して、この経路を閉じる
-export function checkPasscode(email: string, passcode: string) {
-  const want = process.env.PORTAL_LOGIN_PASSCODE
-  const allowed = (process.env.PORTAL_PASSCODE_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
-  if (!want || !allowed.includes(email.trim().toLowerCase())) return false
-  return timingSafeEqualStr(passcode, want)
 }
 
 // ---- Cloudflare Access ----

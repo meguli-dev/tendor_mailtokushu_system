@@ -1,43 +1,19 @@
-import { createClient } from '@/lib/supabase/server'
-import { loginSchema } from '@/lib/validators'
+import { LoginError, verifyCode } from '@/lib/auth/code'
+import { SESSION_COOKIE, signSession } from '@/lib/auth/session'
+import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 
+/** メールに届いたコードを照合して、ログインした状態にする */
 export async function POST(request: Request) {
   try {
-    const body = await request.json()
-    const parsed = loginSchema.safeParse(body)
-
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0].message },
-        { status: 400 }
-      )
-    }
-
-    const supabase = await createClient()
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: parsed.data.email,
-      password: parsed.data.password,
-    })
-
-    if (error) {
-      return NextResponse.json(
-        { error: 'メールアドレスまたはパスワードが正しくありません' },
-        { status: 401 }
-      )
-    }
-
-    return NextResponse.json({
-      user: {
-        id: data.user.id,
-        email: data.user.email,
-        name: data.user.user_metadata?.name,
-      },
-    })
-  } catch {
-    return NextResponse.json(
-      { error: 'サーバーエラーが発生しました' },
-      { status: 500 }
-    )
+    const body = (await request.json().catch(() => ({}))) as { email?: unknown; code?: unknown }
+    const user = await verifyCode(String(body.email ?? ''), String(body.code ?? ''))
+    const s = await signSession(user.email)
+    ;(await cookies()).set(SESSION_COOKIE, s.value, { httpOnly: true, secure: true, sameSite: 'lax', path: '/', expires: s.expires })
+    return NextResponse.json({ ok: true, sales: user.app_metadata?.portal_role === 'sales' })
+  } catch (e) {
+    if (e instanceof LoginError) return NextResponse.json({ error: e.message }, { status: e.status })
+    console.error('login failed', e)
+    return NextResponse.json({ error: 'サーバーエラーが発生しました' }, { status: 500 })
   }
 }
