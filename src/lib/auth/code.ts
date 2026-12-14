@@ -1,6 +1,6 @@
 // メールで届く6桁のコードでログインする（送信は Resend・info@meguli.jp から）
 // ・コードは10分で切れる　・入力の間違いは5回まで　・送信は同じアドレスに10分で3通・1日10通、同じ接続元から10分で10通まで
-// ・登録のないアドレスにも同じ返事をする（登録の有無を外から確かめられないように）
+// ・登録のないアドレスには、その場で「登録されていません」と返す（12/14 の指示。総当たりで登録の有無を探られないよう、回数制限は同じようにかける）
 import { d1All, d1Batch } from '@/lib/d1/server-db'
 import { userByEmail, type SessionUser } from './session'
 
@@ -56,7 +56,7 @@ async function sendMail(to: string, code: string) {
   }
 }
 
-/** コードを作ってメールで送る。登録のないアドレスには送らないが、返事は同じ */
+/** コードを作ってメールで送る。登録のないアドレスには送らず、登録がないと返す */
 export async function requestCode(emailRaw: string, ip: string | null) {
   const email = norm(emailRaw)
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new LoginError('メールアドレスの形が正しくありません')
@@ -78,7 +78,8 @@ export async function requestCode(emailRaw: string, ip: string | null) {
     { sql: 'insert into login_codes (email, code_hash, expires_at, ip, created_at) values (?, ?, ?, ?, ?)',
       params: [email, user ? await hashCode(email, code) : '', now + TTL_MIN * 60e3, ip ?? '-', now] },
   ])
-  if (user) await sendMail(user.email, code)
+  if (!user) throw new LoginError('このメールアドレスは登録されていません。入力に間違いがないか確かめてください。登録は管理者にご依頼ください', 404)
+  await sendMail(user.email, code)
   return { ok: true }
 }
 

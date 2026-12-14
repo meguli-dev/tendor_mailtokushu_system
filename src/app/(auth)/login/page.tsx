@@ -83,7 +83,7 @@ export default function LoginPage() {
                 {loading ? '確認中…' : 'ログイン'}
               </Button>
               <p className="text-xs text-muted-foreground">
-                メールが届かないときは、迷惑メールフォルダを確認してください。利用者として登録されていないメールアドレスには届きません。登録は管理者にご依頼ください。
+                メールが届かないときは、迷惑メールフォルダを確認してください。
               </p>
               <div className="flex justify-between text-sm">
                 <button type="button" className="underline underline-offset-2 disabled:opacity-50" disabled={loading} onClick={() => sendCode()}>
