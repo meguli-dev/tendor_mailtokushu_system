@@ -297,6 +297,32 @@ function safeImageUrl(raw: string): URL {
   return u
 }
 
+/** 社内・自分自身向けのアドレスか（IPv4 / IPv6） */
+export function isPrivateAddress(ip: string): boolean {
+  const v = ip.toLowerCase()
+  const mapped = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)
+  const v4 = mapped ? mapped[1] : /^\d+\.\d+\.\d+\.\d+$/.test(v) ? v : null
+  if (v4) {
+    const [a, b] = v4.split('.').map(Number)
+    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
+      || (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) || a >= 224
+  }
+  if (!v.includes(':')) return true   // アドレスとして読めないものは通さない
+  return v === '::' || v === '::1' || v.startsWith('::ffff:') || /^f[cd]/.test(v) || /^fe[89ab]/.test(v) || v.startsWith('ff') || v.startsWith('64:ff9b:')
+}
+
+/** 名前を引いて、行き先が1つでも社内向けなら断る（引けないときも断る） */
+async function assertPublicHost(host: string) {
+  const ips: string[] = []
+  for (const type of ['A', 'AAAA']) {
+    const res = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=${type}`, { headers: { Accept: 'application/dns-json' }, signal: AbortSignal.timeout(8000) }).catch(() => null)
+    if (!res?.ok) throw new DpError('画像の宛先を確かめられませんでした。少し待ってからやり直してください')
+    const json = (await res.json().catch(() => ({}))) as { Answer?: Array<{ type: number; data: string }> }
+    for (const a of json.Answer ?? []) if (a.type === 1 || a.type === 28) ips.push(a.data)
+  }
+  if (!ips.length || ips.some(isPrivateAddress)) throw new DpError('この画像のURLは使えません。公開されている https:// の画像のURLを渡してください')
+}
+
 /** AIから渡された画像URLを、業務ポータル側の置き場に入れる（すでに置き場のURLならそのまま） */
 export async function importImage(url: string): Promise<string> {
   const raw = url.trim()
@@ -306,6 +332,7 @@ export async function importImage(url: string): Promise<string> {
   let u = safeImageUrl(raw)
   let res: Response | null = null
   for (let hop = 0; hop < 4; hop++) {
+    await assertPublicHost(u.hostname)
     res = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(20_000), headers: { Accept: 'image/*' } })
     if (res.status < 300 || res.status >= 400) break
     const loc = res.headers.get('location')
