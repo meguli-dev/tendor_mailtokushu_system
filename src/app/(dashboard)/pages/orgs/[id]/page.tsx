@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { use, useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Check, ChevronRight, Loader2, Pencil, Plus } from 'lucide-react'
+import { Building2, Check, ChevronRight, Loader2, Pencil, Plus, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/pages/search-list'
@@ -47,15 +47,14 @@ function EditableName({ value, onSave, className }: { value: string; onSave: (v:
   )
 }
 
-/** 本部の画面で出す、会社ごとの専用ページの名前（押すのは会社の行ぜんたい） */
-function PageTag({ p }: { p: Page }) {
+/** 店舗の下にぶら下げて出す専用ページ（会社 → 店舗 → 専用ページ） */
+function PagesUnder({ pages, from, label = '専用ページ' }: { pages: Page[]; from: { href: string; label: string }; label?: string }) {
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-sm', (p.disabled || p.hidden) && 'text-muted-foreground')}>
-      {p.name}
-      {p.disabled && <span className="rounded-full border px-1.5 text-xs">無効</span>}
-      {!p.disabled && p.hidden && <span className="rounded-full border px-1.5 text-xs">非表示</span>}
-      {!p.applied && <span className="rounded-full border px-1.5 text-xs">下書き</span>}
-    </span>
+    <div className="ml-5 mt-1.5 flex flex-wrap items-center gap-1.5 border-l-2 pl-3">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      {pages.map((p) => <PageChip key={p.sheet_id} p={p} from={from} />)}
+      {pages.length === 0 && <span className="text-xs text-muted-foreground">なし</span>}
+    </div>
   )
 }
 
@@ -108,11 +107,12 @@ export default function OrgPage({ params }: { params: Promise<{ id: string }> })
   const loginsWithPages = d.logins.length > 1
   const unassigned = d.unassigned_sheet_ids.map((i) => pageOf.get(i)!).filter(Boolean)
   const isHq = d.org.type === 'hq'
-  const kids = d.children.filter((c) => !kq.trim() || `${c.name} ${c.store_sample.join(' ')} ${c.pages.map((p) => p.name).join(' ')}`.toLowerCase().includes(kq.trim().toLowerCase()))
+  const kidPagesOf = (c: Data['children'][number]) => [...c.stores.flatMap((x) => x.pages), ...c.unassigned]
+  const kids = d.children.filter((c) => !kq.trim() || `${c.name} ${c.stores.map((x) => x.name).join(' ')} ${kidPagesOf(c).map((p) => p.name).join(' ')}`.toLowerCase().includes(kq.trim().toLowerCase()))
   // 専用ページのまとまり（自分の分＋下の会社の分）
-  const groups = [...new Map([...d.pages, ...d.children.flatMap((c) => c.pages)].map((p) => [p.group_id, p.group_name])).entries()]
+  const groups = [...new Map([...d.pages.map((p) => [p.group_id, p.group_name] as const), ...d.children.flatMap((c) => c.groups.map((g) => [g.id, g.name] as const))]).entries()]
   const liveStores = d.stores.filter((s) => s.status === 'ok' && !s.gone).length
-  const allPages = new Set([...d.pages, ...d.children.flatMap((c) => c.pages)].map((p) => p.sheet_id)).size
+  const allPages = new Set([...d.pages.map((p) => p.sheet_id), ...d.children.flatMap((c) => kidPagesOf(c).map((p) => p.sheet_id))]).size
 
   async function addPage() {
     setAdding(true)
@@ -132,7 +132,7 @@ export default function OrgPage({ params }: { params: Promise<{ id: string }> })
           <OrgTypeBadge type={d.org.type} className="text-sm" />
         </h1>
         <p className="text-sm text-muted-foreground">
-          {isHq ? `会社 ${d.children.length}・店舗 ${liveStores + d.children.reduce((a, c) => a + c.stores, 0)}・専用ページ ${allPages}` : `${d.org.pattern}・店舗 ${liveStores}・専用ページ ${d.pages.length}`}
+          {isHq ? `会社 ${d.children.length}・店舗 ${liveStores + d.children.reduce((a, c) => a + c.stores.length, 0)}・専用ページ ${allPages}` : `${d.org.pattern}・店舗 ${liveStores}・専用ページ ${d.pages.length}`}
         </p>
         {!isHq && <ParentSetter parent={d.parent} onSave={(parent) => patch({ parent })} />}
       </div>
@@ -155,20 +155,34 @@ export default function OrgPage({ params }: { params: Promise<{ id: string }> })
             <h2 className="font-semibold">この本部の会社</h2>
             {d.children.length > 12 && <Input value={kq} onChange={(e) => setKq(e.target.value)} placeholder="会社名・店舗名・ページ名で絞り込む" className="h-8 w-64" />}
           </div>
-          <div className="rounded-lg border bg-background">
-            {kids.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">{d.children.length ? '見つかりませんでした。' : 'まだ会社がありません。会社の画面で「本部を決める」から、この本部を選んでください。'}</p>}
+          {kids.length === 0 && <p className="rounded-lg border bg-background p-6 text-center text-sm text-muted-foreground">{d.children.length ? '見つかりませんでした。' : 'まだ会社がありません。会社の画面で「本部を決める」から、この本部を選んでください。'}</p>}
+          <div className="space-y-3">
             {kids.map((c) => (
-              <Link key={c.id} href={`/pages/orgs/${c.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3 last:border-b-0 hover:bg-muted/40">
-                <div className="min-w-[220px] flex-1">
-                  <div className="font-medium">{c.name}</div>
-                  <div className="truncate text-xs text-muted-foreground">店舗 {c.stores}{c.stores > 1 && c.store_sample.length ? `・${c.store_sample.join('、')}${c.stores > c.store_sample.length ? ' ほか' : ''}` : ''}</div>
-                </div>
-                <div className="flex max-w-[560px] flex-wrap justify-end gap-1.5">
-                  {c.pages.map((p) => <PageTag key={p.sheet_id} p={p} />)}
-                  {c.pages.length === 0 && <span className="text-xs text-muted-foreground">専用ページなし</span>}
-                </div>
-                <ChevronRight className="h-4 w-4 text-muted-foreground" />
-              </Link>
+              <div key={c.id} className="rounded-lg border bg-background">
+                <Link href={`/pages/orgs/${c.id}`} className="flex items-center gap-2 border-b bg-muted/40 px-4 py-2.5 hover:bg-muted">
+                  <Building2 className="h-4 w-4 text-muted-foreground" />
+                  <span className="flex-1 font-medium">{c.name}</span>
+                  <span className="text-xs text-muted-foreground">店舗 {c.stores.length}・専用ページ {c.page_count}</span>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </Link>
+                {c.stores.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">店舗がありません。</p>}
+                {c.stores.map((st) => (
+                  <div key={st.id} className="border-b px-4 py-3 pl-8 last:border-b-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Store className="h-4 w-4 text-muted-foreground" />
+                      <span className="font-medium">{st.name}</span>
+                      <span className="text-xs text-muted-foreground">{st.pref ? `${st.pref}・` : ''}発注する会員 {st.customer_id}</span>
+                    </div>
+                    <PagesUnder pages={st.pages} from={from} />
+                  </div>
+                ))}
+                {c.unassigned.length > 0 && (
+                  <div className="border-t px-4 py-3 pl-8">
+                    <div className="text-sm text-muted-foreground">どの店舗のページか決められなかったもの</div>
+                    <PagesUnder pages={c.unassigned} from={from} />
+                  </div>
+                )}
+              </div>
             ))}
           </div>
         </section>
@@ -183,20 +197,18 @@ export default function OrgPage({ params }: { params: Promise<{ id: string }> })
         <div className="rounded-lg border bg-background">
           {stores.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">店舗がありません。</p>}
           {stores.map((s) => (
-            <div key={s.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 border-b px-4 py-3 last:border-b-0">
-              <div className="min-w-[220px] flex-1">
-                <div className={cn('font-medium', s.gone && 'text-muted-foreground')}>
+            <div key={s.id} className="border-b px-4 py-3 last:border-b-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <Store className="h-4 w-4 text-muted-foreground" />
+                <span className={cn('font-medium', s.gone && 'text-muted-foreground')}>
                   <EditableName value={s.name} onSave={(name) => patch({ store: { id: s.id, name } })} />
                   {s.gone && <span className="ml-2 rounded-full border px-1.5 text-xs font-normal">無効（容器ナビにありません）</span>}
-                </div>
-                <div className="text-xs text-muted-foreground">
+                </span>
+                <span className="text-xs text-muted-foreground">
                   {s.pref ? `${s.pref}・` : ''}<Link href={`/pages/stores/${s.customer_id}`} className="hover:underline">発注する会員 {s.customer_id}</Link>
-                </div>
+                </span>
               </div>
-              <div className="flex max-w-[640px] flex-wrap justify-end gap-1.5">
-                {s.sheet_ids.map((i) => pageOf.get(i)).filter(Boolean).map((p) => <PageChip key={p!.sheet_id} p={p!} from={from} />)}
-                {s.sheet_ids.length === 0 && <span className="text-xs text-muted-foreground">専用ページなし</span>}
-              </div>
+              <PagesUnder pages={s.sheet_ids.map((i) => pageOf.get(i)).filter((p): p is NonNullable<typeof p> => !!p)} from={from} />
             </div>
           ))}
         </div>
@@ -205,7 +217,7 @@ export default function OrgPage({ params }: { params: Promise<{ id: string }> })
 
       {unassigned.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-semibold">会社のページ（店舗未割り当て）</h2>
+          <h2 className="font-semibold">どの店舗のページか決められなかったもの</h2>
           <p className="text-xs text-muted-foreground">この会社の会員には見えていますが、どの店舗のページか名前から決められなかったものです。</p>
           <div className="flex flex-wrap gap-1.5 rounded-lg border bg-background p-4">{unassigned.map((p) => <PageChip key={p.sheet_id} p={p} from={from} />)}</div>
         </section>

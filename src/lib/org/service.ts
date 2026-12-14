@@ -297,6 +297,23 @@ export async function listOrgs(q?: string, type?: OrgType, flat = false) {
 
 interface SheetOfLogin { customer_id: number; sheet_id: number; sheet_name: string; hidden: number; company_id: number; group_name: string; last_applied_at: string | null; updated_at: string; bcart_product_id: number | null }
 
+/** 専用ページを店舗に当てる：そのログインの店舗が1つならその店舗。複数なら店舗名とページ名（まとまりの名前）の一致で当てる */
+function assignPages(live: Array<{ id: number; customer_id: number; name: string }>, pages: Array<{ sheet_id: number; name: string; group_name: string; customer_ids: number[] }>) {
+  const assigned = new Map<number, number[]>()   // store_id → sheet_ids
+  const unassigned = new Set<number>()
+  for (const p of pages) {
+    let hit = false
+    for (const cid of p.customer_ids) {
+      const mine = live.filter((s) => s.customer_id === cid)
+      const key = normName(p.name), gkey = normName(p.group_name)
+      const match = mine.length === 1 ? mine : mine.filter((s) => { const n = normName(s.name); return n.length >= 2 && (key.includes(n) || n.includes(key) || gkey.includes(n) || (gkey.length >= 2 && n.includes(gkey))) })
+      for (const s of match) { (assigned.get(s.id) ?? assigned.set(s.id, []).get(s.id)!).push(p.sheet_id); hit = true }
+    }
+    if (!hit) unassigned.add(p.sheet_id)
+  }
+  return { assigned, unassigned }
+}
+
 /** 会社の中身：ログイン・店舗・専用ページ。専用ページは店舗名で突き合わせて店舗ごとに並べる */
 export async function orgDetail(id: number) {
   const [found] = await d1All<OrgRow & { merged_into: number | null }>(`SELECT ${ORG_COLS}, merged_into FROM dp_orgs WHERE id = ?`, [id])
@@ -324,43 +341,43 @@ export async function orgDetail(id: number) {
   }
   const pages = [...pageMap.values()].map((p) => ({ ...p, disabled: p.customer_ids.every((c) => gone.has(c)) }))
 
-  // 専用ページを店舗に当てる：そのログインの店舗が1つならその店舗。複数なら店舗名とページ名の一致で当てる
+  const { assigned, unassigned } = assignPages(stores.filter((s) => s.status === 'ok'), pages)
   const live = stores.filter((s) => s.status === 'ok')
   const storesOf = (cid: number) => live.filter((s) => s.customer_id === cid)
-  const assigned = new Map<number, number[]>()   // store_id → sheet_ids
-  const unassigned = new Set<number>()
-  for (const p of pages) {
-    let hit = false
-    for (const cid of p.customer_ids) {
-      const mine = storesOf(cid)
-      const key = normName(p.name), gkey = normName(p.group_name)
-      const match = mine.length === 1 ? mine : mine.filter((s) => { const n = normName(s.name); return n.length >= 2 && (key.includes(n) || n.includes(key) || gkey.includes(n) || (gkey.length >= 2 && n.includes(gkey))) })
-      for (const s of match) { (assigned.get(s.id) ?? assigned.set(s.id, []).get(s.id)!).push(p.sheet_id); hit = true }
-    }
-    if (!hit) unassigned.add(p.sheet_id)
-  }
   const uniq = (a: number[]) => [...new Set(a)]
 
   // 本部なら、下の会社（加盟会社）と、その店舗数・専用ページ
   const [parent] = org.parent_id ? await d1All<{ id: number; name: string }>('SELECT id, name FROM dp_orgs WHERE id = ? AND merged_into IS NULL', [org.parent_id]) : []
   const kidRows = await d1All<{ id: number; name: string }>('SELECT id, name FROM dp_orgs WHERE parent_id = ? AND merged_into IS NULL ORDER BY name', [id])
   const [kidStores, kidSheets] = kidRows.length ? await Promise.all([
-    d1All<{ org_id: number; name: string }>(`SELECT s.org_id, s.name FROM dp_stores s JOIN dp_orgs o ON o.id = s.org_id WHERE o.parent_id = ? AND o.merged_into IS NULL AND s.status = 'ok' AND s.gone_at IS NULL ORDER BY s.name`, [id]),
+    d1All<{ id: number; org_id: number; customer_id: number; name: string; pref: string | null }>(`SELECT s.id, s.org_id, s.customer_id, s.name, s.pref FROM dp_stores s JOIN dp_orgs o ON o.id = s.org_id WHERE o.parent_id = ? AND o.merged_into IS NULL AND s.status = 'ok' AND s.gone_at IS NULL ORDER BY s.name`, [id]),
     d1All<SheetOfLogin & { org_id: number; gone_at: string | null }>(
       `SELECT l.org_id, c.gone_at, ss.customer_id, s.id sheet_id, s.name sheet_name, s.hidden, s.company_id, g.name group_name, s.last_applied_at, s.updated_at, s.bcart_product_id
        FROM dp_logins l JOIN dp_orgs o ON o.id = l.org_id AND o.parent_id = ? AND o.merged_into IS NULL
        JOIN dp_sheet_stores ss ON ss.customer_id = l.customer_id LEFT JOIN dp_bcart_customers c ON c.id = l.customer_id
        JOIN dp_sheets s ON s.id = ss.sheet_id JOIN dp_companies g ON g.id = s.company_id WHERE l.status = 'ok' ORDER BY s.id`, [id]),
   ]) : [[], []]
-  const kidPages = new Map<number, Map<number, { sheet_id: number; name: string; group_id: number; group_name: string; hidden: boolean; applied: boolean; disabled: boolean }>>()
+  type KidPage = { sheet_id: number; name: string; group_id: number; group_name: string; hidden: boolean; applied: boolean; disabled: boolean; customer_ids: number[] }
+  const kidPages = new Map<number, Map<number, KidPage>>()
   for (const s of kidSheets) {
     const m = kidPages.get(s.org_id) ?? kidPages.set(s.org_id, new Map()).get(s.org_id)!
-    const p = m.get(s.sheet_id) ?? m.set(s.sheet_id, { sheet_id: s.sheet_id, name: s.sheet_name, group_id: s.company_id, group_name: s.group_name, hidden: !!s.hidden, applied: !!s.bcart_product_id, disabled: true }).get(s.sheet_id)!
+    const p = m.get(s.sheet_id) ?? m.set(s.sheet_id, { sheet_id: s.sheet_id, name: s.sheet_name, group_id: s.company_id, group_name: s.group_name, hidden: !!s.hidden, applied: !!s.bcart_product_id, disabled: true, customer_ids: [] }).get(s.sheet_id)!
+    p.customer_ids.push(s.customer_id)
     if (!s.gone_at) p.disabled = false
   }
+  // 下の会社も、店舗ごとに専用ページを当てる（本部 → 会社 → 店舗 → 専用ページ）
   const children = kidRows.map((k) => {
     const st = kidStores.filter((x) => x.org_id === k.id)
-    return { id: k.id, name: k.name, stores: st.length, store_sample: st.slice(0, 3).map((x) => x.name), pages: [...(kidPages.get(k.id)?.values() ?? [])] }
+    const pg = [...(kidPages.get(k.id)?.values() ?? [])]
+    const a = assignPages(st, pg)
+    const strip = ({ customer_ids: _c, ...p }: KidPage) => { void _c; return p }
+    const byId = new Map(pg.map((p) => [p.sheet_id, p]))
+    return {
+      id: k.id, name: k.name, page_count: pg.length,
+      stores: st.map((x) => ({ id: x.id, name: x.name, pref: x.pref, customer_id: x.customer_id, pages: uniq(a.assigned.get(x.id) ?? []).map((i) => strip(byId.get(i)!)) })),
+      unassigned: [...a.unassigned].map((i) => strip(byId.get(i)!)),
+      groups: [...new Map(pg.map((p) => [p.group_id, p.group_name])).entries()].map(([gid, name]) => ({ id: gid, name })),
+    }
   })
   const isHq = !!org.is_hq || children.length > 0
   const liveStores = stores.filter((s) => s.status === 'ok' && !s.gone_at).length
