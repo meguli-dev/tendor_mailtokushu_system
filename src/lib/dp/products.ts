@@ -300,7 +300,7 @@ function safeImageUrl(raw: string): URL {
 /** 社内・自分自身向けのアドレスか（IPv4 / IPv6） */
 export function isPrivateAddress(ip: string): boolean {
   const v = ip.toLowerCase()
-  const mapped = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)
+  const mapped = v.match(/^::(?:ffff:)?(\d+\.\d+\.\d+\.\d+)$/)   // IPv4 を包んだ書き方（::ffff:a.b.c.d / ::a.b.c.d）
   const v4 = mapped ? mapped[1] : /^\d+\.\d+\.\d+\.\d+$/.test(v) ? v : null
   if (v4) {
     const [a, b] = v4.split('.').map(Number)
@@ -308,7 +308,8 @@ export function isPrivateAddress(ip: string): boolean {
       || (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) || a >= 224
   }
   if (!v.includes(':')) return true   // アドレスとして読めないものは通さない
-  return v === '::' || v === '::1' || v.startsWith('::ffff:') || /^f[cd]/.test(v) || /^fe[89ab]/.test(v) || v.startsWith('ff') || v.startsWith('64:ff9b:')
+  return v === '::' || v === '::1' || v.startsWith('::ffff:') || /^f[cd]/.test(v) || /^fe[89ab]/.test(v) || v.startsWith('ff') || v.startsWith('64:ff9b:') || v.startsWith('2002:')
+  // 接続先の固定はしていない：Cloudflare Workers の fetch は接続先を指定できず、社内向けのアドレスにも届かないため
 }
 
 /** 名前を引いて、行き先が1つでも社内向けなら断る（引けないときも断る） */
