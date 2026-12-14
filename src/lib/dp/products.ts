@@ -14,7 +14,7 @@ import { checkPrice, priceRuleMessage, taxRateOf } from './pricing'
 import { emptyDraftData, type DraftData, type DraftSet, type DraftStatus, type ProductDraft, type ProductPlan } from './product-types'
 import { logEvent } from './service'
 import { setRow } from './sync'
-import { uploadFromUrl } from '@/lib/s3'
+import { uploadToS3 } from '@/lib/s3'
 
 const PRODUCT_MAKER_FIELD_ID = 4   // 商品のカスタム項目「メーカー」
 const PRODUCT_HEAT_FIELD_ID = 5    // 商品のカスタム項目「耐熱・レンジ」
@@ -281,13 +281,45 @@ export async function publishDraft(id: number, visible: boolean, ctx: DpCtx) {
   return { ok: true, page_url: `https://youki-navi.com/product.php?id=${d.bcart_product_id}`, draft: await getDraft(id) }
 }
 
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+const IMAGE_MAX = 5 * 1024 * 1024
+
+/** 外の画像を取りに行ってよい宛先か（社内・自分自身・IP直指定には取りに行かない） */
+function safeImageUrl(raw: string): URL {
+  let u: URL
+  try { u = new URL(raw) } catch { throw new DpError('画像のURLが正しくありません') }
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  const bad = u.protocol !== 'https:' || !!u.username || !!u.password || (u.port !== '' && u.port !== '443')
+    || !host.includes('.') || host.includes(':') || /^[\d.]+$/.test(host) || /^0x/i.test(host)
+    || /(^|\.)(localhost|local|internal|lan|home|corp|test|invalid|example)$/.test(host)
+    || /\.(workers\.dev|svc|cluster)$/.test(host)
+  if (bad) throw new DpError('この画像のURLは使えません。公開されている https:// の画像のURLを渡してください')
+  return u
+}
+
 /** AIから渡された画像URLを、業務ポータル側の置き場に入れる（すでに置き場のURLならそのまま） */
 export async function importImage(url: string): Promise<string> {
-  const u = url.trim()
+  const raw = url.trim()
   const base = (process.env.R2_PUBLIC_URL ?? '').replace(/\/$/, '')
-  if (base && u.startsWith(`${base}/`)) return u
-  if (!/^https:\/\//.test(u)) throw new DpError('画像は https:// で始まるURLで渡してください')
-  return (await uploadFromUrl(u, 'product')).s3Url
+  if (base && raw.startsWith(`${base}/`)) return raw
+  // 転送は自動で追わず、1つずつ宛先を確かめる（3回まで）
+  let u = safeImageUrl(raw)
+  let res: Response | null = null
+  for (let hop = 0; hop < 4; hop++) {
+    res = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(20_000), headers: { Accept: 'image/*' } })
+    if (res.status < 300 || res.status >= 400) break
+    const loc = res.headers.get('location')
+    if (!loc || hop === 3) throw new DpError('画像を取得できませんでした（転送が多すぎます）')
+    u = safeImageUrl(new URL(loc, u).toString())
+  }
+  if (!res || !res.ok) throw new DpError(`画像を取得できませんでした（${res?.status ?? '応答なし'}）`)
+  const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+  if (!IMAGE_TYPES.includes(type)) throw new DpError('画像は JPEG・PNG・WebP・GIF のどれかにしてください')
+  if (Number(res.headers.get('content-length') ?? 0) > IMAGE_MAX) throw new DpError('画像は5MBまでです')
+  const buf = Buffer.from(await res.arrayBuffer())
+  if (buf.length > IMAGE_MAX) throw new DpError('画像は5MBまでです')
+  const name = u.pathname.split('/').pop() || 'image'
+  return (await uploadToS3(buf, name, type, 'product')).s3Url
 }
 
 /** AI向け：カテゴリを言葉で探す */
