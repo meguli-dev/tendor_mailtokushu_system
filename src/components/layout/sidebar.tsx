@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import {
-  Calculator, Database, Image, LayoutList, LayoutTemplate, LogOut, Mail, Newspaper, Palette, Send, Settings, SlidersHorizontal, Users,
+  Image, LayoutList, LayoutTemplate, LogOut, Mail, Newspaper, Palette, Send, SlidersHorizontal, Users,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -30,14 +30,7 @@ const GROUPS: Group[] = [
       { href: '/mail/settings', label: '配信設定', icon: SlidersHorizontal, match: (p) => p.startsWith('/mail/settings') },
     ],
   },
-  {
-    title: '見積り',
-    items: [
-      { href: '/quote', label: '見積りAI', icon: Calculator, match: (p) => p === '/quote' },
-      { href: '/quote/master', label: '原価マスタ', icon: Database, match: (p) => p.startsWith('/quote/master') },
-      { href: '/quote/settings', label: '見積り設定', icon: Settings, match: (p) => p.startsWith('/quote/settings') },
-    ],
-  },
+  // 見積りAI（見積りAI・原価マスタ・見積り設定）は12/15にいったんメニューから外した。画面とデータは残してある。戻すときは middleware.ts の /quote の転送も外す
   {
     title: '専用ページ',
     items: [{ href: '/pages/orgs', label: '専用ページ', icon: LayoutList, match: (p) => p.startsWith('/pages') }],

@@ -57,6 +57,14 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
+  // 見積りAIは12/15にいったん外した（画面とデータは残してある）。直接開いてもトップへ戻す
+  if (p === '/quote' || p.startsWith('/quote/')) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/'
+    url.search = ''
+    return NextResponse.redirect(url)
+  }
+
   return supabaseResponse
 }
 
