@@ -1,7 +1,7 @@
 /**
- * 店舗から見る・商品から見る（読むだけ）。企業をまたいで中間DBを横に見る
+ * 店舗から見る・商品から見る（読むだけ）。ページグループをまたいで中間DBを横に見る
  *
- *   店舗: どの企業の店舗か／どのページが見えているか／商品ごとの単価
+ *   店舗: どのページグループの店舗か／どのページが見えているか／商品ごとの単価
  *   商品: 仕入先コードの6桁（無ければセット名）でまとめ、どのページにいくらで載っているか。
  *         コードの書き方がページごとに違う（「エフピコチューパ 806006-3」「806006」など）ので6桁だけで見る。000000 は仮コードなので名前で見る
  */
@@ -44,7 +44,7 @@ interface SheetRow {
 }
 async function sheetsByIds(ids: number[]) {
   const rows = await byIds(ids, (part) => all<SheetRow>((f, t) => db().from('dp_sheets')
-    .select('id, name, company_id, hidden, bcart_product_id, last_applied_at, updated_at, dp_companies(name)').in('id', part).range(f, t), '注文表'))
+    .select('id, name, company_id, hidden, bcart_product_id, last_applied_at, updated_at, dp_companies(name)').in('id', part).range(f, t), '専用ページ'))
   return new Map(rows.map((s) => [s.id, s]))
 }
 const sheetHead = (s: SheetRow) => ({
@@ -54,7 +54,7 @@ const sheetHead = (s: SheetRow) => ({
 
 interface PriceListRow { id: number; company_id: number; name: string; is_default: boolean }
 async function priceLists(companyIds: number[]) {
-  return byIds(companyIds, (part) => all<PriceListRow>((f, t) => db().from('dp_price_lists').select('id, company_id, name, is_default').in('company_id', part).order('sort').order('id').range(f, t), '価格表'))
+  return byIds(companyIds, (part) => all<PriceListRow>((f, t) => db().from('dp_price_lists').select('id, company_id, name, is_default').in('company_id', part).order('sort').order('id').range(f, t), '価格グループ'))
 }
 
 interface LineRow {
@@ -92,7 +92,7 @@ export async function listStores(q?: string) {
   return { total: rows.length, stores: rows.slice(0, 300).map(({ _key, ...r }) => { void _key; return r }) }
 }
 
-/** 店舗から見る: その店舗の企業・見えているページ・商品ごとの単価（企業をまたいで全部） */
+/** 店舗から見る: その店舗のページグループ・見えているページ・商品ごとの単価（ページグループをまたいで全部） */
 export async function storeDetail(customerId: number) {
   const [cust, links, vis] = await Promise.all([
     customers([customerId]),
@@ -122,7 +122,7 @@ export async function storeDetail(customerId: number) {
     customer: { customer_id: customerId, comp_name: c?.comp_name ?? `（Bカート未取り込み #${customerId}）`, department: c?.department ?? null, pref: c?.pref ?? null },
     companies: linkRows.map((l) => ({
       company_id: l.company_id, name: l.dp_companies?.name ?? '', role: l.role, price_list: listOf(l.company_id).use?.name ?? '標準',
-      // 店舗の画面で価格グループを選べるように、そのまとまりの価格グループをぜんぶ返す
+      // 店舗の画面で価格グループを選べるように、そのページグループの価格グループをぜんぶ返す
       price_list_id: listOf(l.company_id).use?.id ?? null,
       price_lists: lists.filter((p) => p.company_id === l.company_id).map((p) => ({ id: p.id, name: p.name, is_default: p.is_default })),
     })),
@@ -159,8 +159,8 @@ export async function listProducts(q?: string) {
   const words = searchWords(q ?? '')
   const [lines, defs, sheetRows] = await Promise.all([
     all<LineRow>((f, t) => db().from('dp_sheet_lines').select(LINE_COLS).is('removed_at', null).order('id').range(f, t), '商品'),
-    all<{ id: number }>((f, t) => db().from('dp_price_lists').select('id').eq('is_default', true).order('id').range(f, t), '価格表'),
-    all<{ id: number; company_id: number; hidden: boolean }>((f, t) => db().from('dp_sheets').select('id, company_id, hidden').order('id').range(f, t), '注文表'),
+    all<{ id: number }>((f, t) => db().from('dp_price_lists').select('id').eq('is_default', true).order('id').range(f, t), '価格グループ'),
+    all<{ id: number; company_id: number; hidden: boolean }>((f, t) => db().from('dp_sheets').select('id, company_id, hidden').order('id').range(f, t), '専用ページ'),
   ])
   const defIds = new Set(defs.map((d) => d.id))
   const sheetMap = new Map(sheetRows.map((s) => [s.id, s]))
@@ -187,7 +187,7 @@ export async function listProducts(q?: string) {
   return { total: rows.length, products: rows.slice(0, 300) }
 }
 
-/** 商品から見る: その商品が載っているページと、ページごとの単価（価格表ごと） */
+/** 商品から見る: その商品が載っているページと、ページごとの単価（価格グループごと） */
 export async function productDetail(key: string) {
   let lines: LineRow[]
   const code = key.startsWith('c:') ? key.slice(2) : null

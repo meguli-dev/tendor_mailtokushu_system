@@ -66,8 +66,8 @@ export default function OrgsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-2xl font-bold">会社</h1>
-          <p className="text-sm text-muted-foreground">本部（フランチャイズ）→ 会社 → 店舗の順に開きます。専用ページは、それぞれの行の右に出ます。</p>
+          <h1 className="text-2xl font-bold">企業</h1>
+          <p className="text-sm text-muted-foreground">本部（フランチャイズ）→ 企業 → 店舗の順に開きます。専用ページは、それぞれの行の右に出ます。</p>
         </div>
         {me?.role === 'admin' && !empty && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -81,15 +81,15 @@ export default function OrgsPage() {
 
       {empty ? (
         <div className="space-y-3 rounded-lg border bg-background p-6 text-sm">
-          <p>まだ会社が登録されていません。容器ナビの今の会員を読み込んで、会社と店舗に登録します（数分かかります。容器ナビには書き込みません）。</p>
+          <p>まだ企業が登録されていません。容器ナビの今の会員を読み込んで、企業と店舗に登録します（数分かかります。容器ナビには書き込みません）。</p>
           {me?.role === 'admin'
             ? <Button disabled={busy} onClick={() => sync(true)}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}今の会員を登録する</Button>
-            : <p className="text-muted-foreground">管理者が最初の登録を行うと、ここに会社が並びます。</p>}
+            : <p className="text-muted-foreground">管理者が最初の登録を行うと、ここに企業が並びます。</p>}
         </div>
       ) : (
         <>
           {hq && hq.candidates.length > 0 && <HqCandidates hq={hq} onDone={() => { loadHq(); load(q.trim(), type) }} />}
-          <SearchBox q={q} setQ={setQ} onSearch={(v) => load(v, type)} placeholder="会社名・本部名・店舗名・専用ページ名・会員IDで探す" />
+          <SearchBox q={q} setQ={setQ} onSearch={(v) => load(v, type)} placeholder="企業名・本部名・店舗名・専用ページ名・会員IDで探す" />
           <div className="flex flex-wrap gap-1.5">
             {filters.map((f) => (
               <button key={f.key} onClick={() => pick(f.key)}
@@ -109,7 +109,7 @@ export default function OrgsPage() {
                     <div className="truncate text-xs text-muted-foreground">{o.sample.join('、')}{(o.type === 'hq' ? o.members : o.stores) > o.sample.length ? ' ほか' : ''}</div>
                   )}
                 </div>
-                {o.type === 'hq' && <div className="w-24 text-right text-sm">会社 {o.members}</div>}
+                {o.type === 'hq' && <div className="w-24 text-right text-sm">企業 {o.members}</div>}
                 <div className="w-20 text-right text-sm">店舗 {o.stores}</div>
                 <div className="w-24 text-right text-sm">ページ {o.pages}</div>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -119,7 +119,7 @@ export default function OrgsPage() {
           {data && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>{data.total.toLocaleString()}件{data.total > data.orgs.length ? `（上位 ${data.orgs.length}件を表示。絞り込んでください）` : ''}</span>
-              {me?.role === 'admin' && <Link href="/pages" className="hover:underline">専用ページをまとまりごとに一覧する（容器ナビからの取り込みもここ）</Link>}
+              {me?.role === 'admin' && <Link href="/pages" className="hover:underline">専用ページをページグループごとに一覧する（容器ナビからの取り込みもここ）</Link>}
             </div>
           )}
         </>
@@ -128,13 +128,13 @@ export default function OrgsPage() {
   )
 }
 
-/** 同じ専用ページを複数の会社に見せている → 同じフランチャイズかもしれない。人が決める */
+/** 同じ専用ページを複数の企業に見せている → 同じフランチャイズかもしれない。人が決める */
 function HqCandidates({ hq, onDone }: { hq: Hq; onDone: () => void }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="rounded-lg border border-amber-300 bg-amber-50 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
       <button className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left" onClick={() => setOpen(!open)}>
-        <span>本部（フランチャイズ）の候補が {hq.candidates.length}件あります。同じ専用ページを、複数の会社に見せているものです。</span>
+        <span>本部（フランチャイズ）の候補が {hq.candidates.length}件あります。同じ専用ページを、複数の企業に見せているものです。</span>
         <span className="shrink-0 underline">{open ? '閉じる' : '確認する'}</span>
       </button>
       {open && (

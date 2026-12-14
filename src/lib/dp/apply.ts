@@ -1,19 +1,19 @@
 /**
- * 注文表 → Bカートへの反映
+ * 専用ページ → Bカートへの反映
  *
- *   buildPlan : 中間DBの注文表と「今のBカート」（APIで直接読む）を比べ、やること（ops）と要約を返す。書き込まない
+ *   buildPlan : 中間DBの専用ページと「今のBカート」（APIで直接読む）を比べ、やること（ops）と要約を返す。書き込まない
  *   applyPlan : buildPlan をやり直し、確認番号（token）が一致したときだけ書き込む
  *               → AIは「確認 → 人がOK → 同じ番号で反映」の2段階になる。途中で内容が変わったら番号が変わり止まる
  *
  * Bカートへの出し方
- *   注文表 → 商品（カテゴリ 262/1326、表示先 = 社内会員 + 見せる店舗）
- *   行     → セット。単価 = 標準の価格表。標準と違う価格表の店舗だけ会員特別価格
+ *   専用ページ → 商品（カテゴリ 262/1326、表示先 = 社内会員 + 見せる店舗）
+ *   行     → セット。単価 = 標準の価格グループ。標準と違う価格グループの店舗だけ会員特別価格
  *   外した行 → セットを非表示（APIで削除はできない）
- *   会員特別価格は「送った内容で丸ごと置き換わる」ため、この企業の店舗以外の特別価格は今の値のまま送り直す
+ *   会員特別価格は「送った内容で丸ごと置き換わる」ため、このページグループの店舗以外の特別価格は今の値のまま送り直す
  *
  * 安全装置
  *   DP_NEW_PAGE_CUSTOMER_IDS（既定 10000,10001）: 新しく作るページに追加する社内確認用の会員
- *   DP_APPLY_ALLOWED_CUSTOMER_IDS（既定 12737）: 見せる店舗がこの中にない注文表は反映しない。'*' で全会員
+ *   DP_APPLY_ALLOWED_CUSTOMER_IDS（既定 12737）: 見せる店舗がこの中にない専用ページは反映しない。'*' で全会員
  *   反映できるのは管理者（sfa_members.role = admin）だけ
  */
 import { createHash } from 'node:crypto'
@@ -50,7 +50,7 @@ export interface Plan {
   summary: string[]                // 人が読む要約
   store_prices: Array<{ customer_id: number; name: string; price_list: string; lines: Array<{ name: string; unit_price: number; special: boolean }> }>
   warnings: string[]
-  unmanaged_sets: Array<{ id: number; name: string; set_flag: string }>   // Bカートにあるが注文表に無いセット（触らない）
+  unmanaged_sets: Array<{ id: number; name: string; set_flag: string }>   // Bカートにあるが専用ページに無いセット（触らない）
 }
 
 const yen = (n: number) => `${n.toLocaleString('ja-JP')}円`
@@ -62,7 +62,7 @@ function sameSpecial(a: SpecialMap | null | undefined, b: SpecialMap): boolean {
   return ka.every((k) => sameNum(a![k].unit_price, b[k].unit_price))
 }
 
-/** 行ごとの、Bカートに出す単価と特別価格（この企業の店舗分） */
+/** 行ごとの、Bカートに出す単価と特別価格（このページグループの店舗分） */
 function linePricing(sheet: SheetDetail, line: SheetLine) {
   const def = sheet.price_lists.find((p) => p.is_default)!
   const base = line.prices[String(def.id)]
@@ -95,7 +95,7 @@ export async function buildPlan(sheetId: number): Promise<Plan> {
   else if (!active.length && !sheet.bcart_product_id) blocked = '商品が1つもありません'
   else if (allow !== '*') {
     const ng = sheet.visible_customer_ids.filter((c) => !allow.has(c))
-    if (ng.length) blocked = `試験期間中のため、反映できるのは会員 ${[...allow].join(', ')} にだけ見せる注文表です（対象外: ${ng.join(', ')}）`
+    if (ng.length) blocked = `試験期間中のため、反映できるのは会員 ${[...allow].join(', ')} にだけ見せる専用ページです（対象外: ${ng.join(', ')}）`
   }
   const noBase = active.filter((l) => l.prices[String(sheet.price_lists.find((p) => p.is_default)!.id)] == null)
   if (noBase.length) blocked = blocked ?? `標準の価格が入っていない商品があります: ${noBase.map((l) => l.name).join('、')}`
@@ -154,7 +154,7 @@ export async function buildPlan(sheetId: number): Promise<Plan> {
     const { base, special } = linePricing(sheet, line)
     if (base == null) continue
     const live = line.bcart_set_id ? liveById.get(line.bcart_set_id) : undefined
-    // この企業の店舗以外の特別価格は今のまま残す（置き換わる仕様のため）
+    // このページグループの店舗以外の特別価格は今のまま残す（置き換わる仕様のため）
     const fullSpecial: SpecialMap = { ...special }
     for (const [cid, v] of Object.entries(live?.special_price ?? {})) {
       if (!companyIds.has(Number(cid))) fullSpecial[cid] = v.volume_discount ? { unit_price: v.unit_price, volume_discount: v.volume_discount } : { unit_price: v.unit_price }
@@ -205,7 +205,7 @@ export async function buildPlan(sheetId: number): Promise<Plan> {
 
   const managed = new Set(sheet.lines.map((l) => l.bcart_set_id).filter(Boolean))
   const unmanaged_sets = liveSets.filter((s) => !managed.has(s.id)).map((s) => ({ id: s.id, name: s.name, set_flag: s.set_flag }))
-  if (unmanaged_sets.some((s) => s.set_flag === '表示')) warnings.push(`この注文表で管理していないセットが ${unmanaged_sets.filter((s) => s.set_flag === '表示').length} 件、Bカートで表示中です（触りません）`)
+  if (unmanaged_sets.some((s) => s.set_flag === '表示')) warnings.push(`この専用ページで管理していないセットが ${unmanaged_sets.filter((s) => s.set_flag === '表示').length} 件、Bカートで表示中です（触りません）`)
 
   // ---- 店舗ごとの見え方 ----
   const def = sheet.price_lists.find((p) => p.is_default)!

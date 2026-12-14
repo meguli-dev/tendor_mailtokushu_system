@@ -43,14 +43,14 @@ async function run(fn: () => Promise<unknown>): Promise<ToolResult> {
 
 const sheetOut = async (id: number) => sheetForAi(await getSheet(id))
 
-const GUIDE = '【専用ページの作り方】1) pages_find で企業を探す（無ければ pages_search_customers で店舗の会員IDを探し pages_create_company）→ 2) pages_create_sheet で注文表（下書き）を作る → 3) pages_search_products で通常ページの商品セットを探し pages_add_products → 4) 店舗で価格が違うときは pages_create_price_list と pages_update_store、価格は pages_set_prices → 5) pages_apply（確認番号なし）で差分を出して人に見せ、OKをもらってから同じ番号で pages_apply。送料は入れない（スタッフが運賃行を追加する運用）。'
+const GUIDE = '【専用ページの作り方】1) pages_find でページグループを探す（無ければ pages_search_customers で店舗の会員IDを探し pages_create_company）→ 2) pages_create_sheet で専用ページ（下書き）を作る → 3) pages_search_products で通常ページの商品セットを探し pages_add_products → 4) 店舗で価格が違うときは pages_create_price_list と pages_update_store、価格は pages_set_prices → 5) pages_apply（確認番号なし）で差分を出して人に見せ、OKをもらってから同じ番号で pages_apply。送料は入れない（スタッフが運賃行を追加する運用）。'
 
 const handler = createMcpHandler(
   (server) => {
     server.tool(
       'pages_find',
-      `企業名で中間DBの企業と、その注文表（専用ページ）を探す。qを省くと最近触った企業。${GUIDE}`,
-      { q: z.string().optional().describe('企業名の一部') },
+      `ページグループ名で中間DBのページグループと、その専用ページを探す。qを省くと最近触ったページグループ。${GUIDE}`,
+      { q: z.string().optional().describe('ページグループ名の一部') },
       async ({ q }) => run(async () => (await listCompanies(q)).map((c) => ({
         company_id: c.id, name: c.name, stores: c.store_count, sheets: c.sheets.map((s) => ({ sheet_id: s.id, name: s.name, status: s.status })),
       }))),
@@ -58,23 +58,23 @@ const handler = createMcpHandler(
 
     server.tool(
       'pages_search_customers',
-      'Bカートの会員（店舗）を店舗名・企業名・電話番号・会員IDで探す。すでに企業に入っている会員は companies に出る。',
+      'Bカートの会員（店舗）を店舗名・企業名・電話番号・会員IDで探す。すでにページグループに入っている会員は companies に出る。',
       { q: z.string().min(1) },
       async ({ q }) => run(() => searchCustomers(q)),
     )
 
     server.tool(
       'pages_get_company',
-      '企業の店舗（どの価格表か）・価格表・注文表の一覧。',
+      'ページグループの店舗（どの価格グループか）・価格グループ・専用ページの一覧。',
       { company_id: z.number().int() },
       async ({ company_id }) => run(() => companyForAi(company_id)),
     )
 
     server.tool(
       'pages_create_company',
-      '企業を作る（標準の価格表も自動で作る）。店舗はBカートの会員IDで渡す。本部の会員は hq_customer_ids に。',
+      'ページグループを作る（標準の価格グループも自動で作る）。店舗はBカートの会員IDで渡す。本部の会員は hq_customer_ids に。',
       {
-        name: z.string().min(1).describe('企業名'),
+        name: z.string().min(1).describe('ページグループ名'),
         customer_ids: z.array(z.number().int()).optional().describe('店舗の会員ID'),
         hq_customer_ids: z.array(z.number().int()).optional().describe('本部の会員ID'),
         note: z.string().optional(),
@@ -84,7 +84,7 @@ const handler = createMcpHandler(
 
     server.tool(
       'pages_add_stores',
-      '企業に店舗（Bカート会員）を追加。price_list で使う価格表（名前かID。省略で変更なし＝新規は標準）。',
+      'ページグループに店舗（Bカート会員）を追加。price_list で使う価格グループ（名前かID。省略で変更なし＝新規は標準）。',
       {
         company_id: z.number().int(), customer_ids: z.array(z.number().int()).min(1),
         hq: z.boolean().optional().describe('本部として追加するとき true'),
@@ -98,10 +98,10 @@ const handler = createMcpHandler(
 
     server.tool(
       'pages_update_store',
-      '店舗が使う価格表を変える（「標準」で標準に戻す）、本部/店舗を変える。',
+      '店舗が使う価格グループを変える（「標準」で標準に戻す）、本部/店舗を変える。',
       {
         company_id: z.number().int(), customer_id: z.number().int(),
-        price_list: z.union([z.string(), z.number()]).optional().describe('価格表の名前かID。「標準」で標準'),
+        price_list: z.union([z.string(), z.number()]).optional().describe('価格グループの名前かID。「標準」で標準'),
         role: z.enum(['hq', 'store']).optional(),
       },
       async ({ company_id, customer_id, price_list, role }) => run(async () => {
@@ -112,23 +112,23 @@ const handler = createMcpHandler(
 
     server.tool(
       'pages_remove_store',
-      '企業から店舗を外す（その企業の注文表からも外れる。Bカートには次の反映で効く）。',
+      'ページグループから店舗を外す（そのページグループの専用ページからも外れる。Bカートには次の反映で効く）。',
       { company_id: z.number().int(), customer_id: z.number().int() },
       async ({ company_id, customer_id }) => run(async () => { await removeStore(company_id, customer_id, ctx()); return companyForAi(company_id) }),
     )
 
     server.tool(
       'pages_create_price_list',
-      '企業に価格表を追加（例: 本部価格、旧価格）。標準と違う価格で買う店舗があるときに使い、pages_update_store で店舗に付ける。',
+      'ページグループに価格グループを追加（例: 本部価格、旧価格）。標準と違う価格で買う店舗があるときに使い、pages_update_store で店舗に付ける。',
       { company_id: z.number().int(), name: z.string().min(1).max(50) },
       async ({ company_id, name }) => run(async () => { await createPriceList(company_id, name, ctx()); return companyForAi(company_id) }),
     )
 
     server.tool(
       'pages_create_sheet',
-      '注文表（= Bカートの専用ページ1つ）を下書きで作る。customer_ids を省くと企業の全店舗に見せる。kind: page=専用ページ（通常品も買える）/ order_page=専用発注ページ（この企業の商品だけ）。',
+      '専用ページ（= Bカートの専用ページ1つ）を下書きで作る。customer_ids を省くとページグループの全店舗に見せる。kind: page=専用ページ（通常品も買える）/ order_page=専用発注ページ（このページグループの商品だけ）。',
       {
-        company_id: z.number().int(), name: z.string().optional().describe('ページ名。省略時「企業名 様」'),
+        company_id: z.number().int(), name: z.string().optional().describe('ページ名。省略時「ページグループ名 様」'),
         kind: z.enum(['page', 'order_page']).optional(), customer_ids: z.array(z.number().int()).optional(),
       },
       async ({ company_id, ...a }) => run(async () => sheetForAi(await createSheet(company_id, a, ctx()))),
@@ -136,14 +136,14 @@ const handler = createMcpHandler(
 
     server.tool(
       'pages_get_sheet',
-      '注文表の中身（商品・価格表ごとの価格・見せる店舗・状態）。',
+      '専用ページの中身（商品・価格グループごとの価格・見せる店舗・状態）。',
       { sheet_id: z.number().int() },
       async ({ sheet_id }) => run(() => sheetOut(sheet_id)),
     )
 
     server.tool(
       'pages_update_sheet',
-      '注文表の名前・種類・見せる店舗（customer_ids で丸ごと置き換え）を変える。',
+      '専用ページの名前・種類・見せる店舗（customer_ids で丸ごと置き換え）を変える。',
       { sheet_id: z.number().int(), name: z.string().optional(), kind: z.enum(['page', 'order_page']).optional(), customer_ids: z.array(z.number().int()).optional() },
       async ({ sheet_id, ...p }) => run(async () => sheetForAi(await updateSheet(sheet_id, p, ctx()))),
     )
@@ -157,14 +157,14 @@ const handler = createMcpHandler(
 
     server.tool(
       'pages_add_products',
-      '注文表に商品を追加。prices は {"標準": 3200, "本部価格": 3000} のように価格表名→単価（円・税抜）。標準を省くと通常ページの単価が入る。',
+      '専用ページに商品を追加。prices は {"標準": 3200, "本部価格": 3000} のように価格グループ名→単価（円・税抜）。標準を省くと通常ページの単価が入る。',
       { sheet_id: z.number().int(), items: z.array(addLineItem).min(1).max(100) },
       async ({ sheet_id, items }) => run(async () => sheetForAi(await addLines(sheet_id, items, ctx()))),
     )
 
     server.tool(
       'pages_set_prices',
-      '価格を入れる・直す。entries: [{line_id, prices: {"標準": 3200, "本部価格": 3000}}]。null でその価格表の価格を消す（その店舗は標準の価格になる）。',
+      '価格を入れる・直す。entries: [{line_id, prices: {"標準": 3200, "本部価格": 3000}}]。null でその価格グループの価格を消す（その店舗は標準の価格になる）。',
       { sheet_id: z.number().int(), entries: z.array(z.object({ line_id: z.number().int(), prices: priceInput })).min(1) },
       async ({ sheet_id, entries }) => run(async () => sheetForAi(await setPrices(sheet_id, entries, ctx()))),
     )
@@ -182,14 +182,14 @@ const handler = createMcpHandler(
 
     server.tool(
       'pages_image_candidates',
-      '商品画像の候補。同じ商品の、他の専用ページで使っている画像と通常品の写真を返す。line_id（注文表の行）か set_id（追加する元のセット）を渡す。path を pages_update_line の image や pages_add_products の image に使う。',
+      '商品画像の候補。同じ商品の、他の専用ページで使っている画像と通常品の写真を返す。line_id（専用ページの行）か set_id（追加する元のセット）を渡す。path を pages_update_line の image や pages_add_products の image に使う。',
       { line_id: z.number().int().optional(), set_id: z.number().int().optional() },
       async ({ line_id, set_id }) => run(async () => imageCandidatesFor({ line_id, set_id })),
     )
 
     server.tool(
       'pages_remove_line',
-      '注文表から商品を外す（反映済みならBカートでは非表示になる。削除はしない）。',
+      '専用ページから商品を外す（反映済みならBカートでは非表示になる。削除はしない）。',
       { sheet_id: z.number().int(), line_id: z.number().int() },
       async ({ sheet_id, line_id }) => run(async () => { await removeLine(line_id, ctx(), sheet_id); return sheetOut(sheet_id) }),
     )
@@ -215,7 +215,7 @@ const handler = createMcpHandler(
 
     server.tool(
       'pages_store_view',
-      '店舗で見る: その店舗に見えている注文表（専用ページ）と、商品ごとの単価。special=true は標準と違う価格（会員特別価格で出ている）。company_id を省くと、企業をまたいで全部のページを出す。',
+      '店舗で見る: その店舗に見えている専用ページと、商品ごとの単価。special=true は標準と違う価格（会員特別価格で出ている）。company_id を省くと、ページグループをまたいで全部のページを出す。',
       { company_id: z.number().int().optional(), customer_id: z.number().int() },
       async ({ company_id, customer_id }) => run(() => (company_id ? storeView(company_id, customer_id) : storeDetail(customer_id))),
     )
@@ -236,7 +236,7 @@ const handler = createMcpHandler(
 
     server.tool(
       'pages_product_view',
-      '商品から見る: その商品を載せている専用ページと、ページごとの単価（価格表ごと）・見せる店舗数。key は pages_find_products の key（例: c:806006）。',
+      '商品から見る: その商品を載せている専用ページと、ページごとの単価（価格グループごと）・見せる店舗数。key は pages_find_products の key（例: c:806006）。',
       { key: z.string() },
       async ({ key }) => run(() => productDetail(key)),
     )
@@ -250,21 +250,21 @@ const handler = createMcpHandler(
 
     server.tool(
       'pages_delete_sheet',
-      '下書き（Bカートに未反映）の注文表を消す。反映済みは消せない（pages_set_hidden を使う）。',
+      '下書き（Bカートに未反映）の専用ページを消す。反映済みは消せない（pages_set_hidden を使う）。',
       { sheet_id: z.number().int() },
       async ({ sheet_id }) => run(() => deleteSheet(sheet_id, ctx())),
     )
 
     server.tool(
       'pages_move_sheet',
-      '注文表を別の企業に移す（取り込み時に企業のまとめ方が違っていたとき）。見せる店舗は移す先の企業にも追加する。元の企業が空になったら消える。',
-      { sheet_id: z.number().int(), company_id: z.number().int().describe('移す先の企業') },
+      '専用ページを別のページグループに移す（取り込み時にページグループのまとめ方が違っていたとき）。見せる店舗は移す先のページグループにも追加する。元のページグループが空になったら消える。',
+      { sheet_id: z.number().int(), company_id: z.number().int().describe('移す先のページグループ') },
       async ({ sheet_id, company_id }) => run(async () => sheetForAi(await moveSheet(sheet_id, company_id, ctx()))),
     )
 
     server.tool(
       'pages_refresh_sheet',
-      '注文表を「Bカートの今の内容」で上書きする（Bカートの管理画面で直接直されたとき）。中間DBの未反映の変更は消える。Bカートには書き込まない。',
+      '専用ページを「Bカートの今の内容」で上書きする（Bカートの管理画面で直接直されたとき）。中間DBの未反映の変更は消える。Bカートには書き込まない。',
       { sheet_id: z.number().int() },
       async ({ sheet_id }) => run(async () => sheetForAi(await refreshSheet(sheet_id, ctx()))),
     )

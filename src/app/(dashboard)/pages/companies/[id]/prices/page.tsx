@@ -21,7 +21,7 @@ export default function PricesPage({ params }: { params: Promise<{ id: string }>
   const load = () => api<PriceTable>(`/api/pages/companies/${id}/prices`).then(setT).catch(() => {})
   useEffect(() => { load() }, [id])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** 価格表の追加・削除・会員への割り当て（グループの操作）。終わったら読み直す */
+  /** 価格グループの追加・削除・会員への割り当て（ページグループの操作）。終わったら読み直す */
   async function act(body: Record<string, unknown>, ok?: string) {
     try {
       await api(`/api/pages/companies/${id}`, { method: 'POST', json: body })
@@ -44,18 +44,18 @@ export default function PricesPage({ params }: { params: Promise<{ id: string }>
   return (
     <div className="space-y-5">
       <div className="space-y-1">
-        <Crumbs items={[{ href: '/pages', label: '専用ページ' }, { href: `/pages/companies/${t.id}`, label: t.name }, { label: '価格表' }]} />
+        <Crumbs items={[{ href: '/pages', label: '専用ページ' }, { href: `/pages/companies/${t.id}`, label: t.name }, { label: '価格グループ' }]} />
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h1 className="text-2xl font-bold">価格表</h1>
+          <h1 className="text-2xl font-bold">価格グループ</h1>
           <Steps current={step} steps={PRICE_STEPS} />
         </div>
         <p className="text-sm text-muted-foreground">料金はここで決めます。商品は専用ページに追加すると、ここに並びます。</p>
       </div>
 
-      {/* 1. 価格表 */}
+      {/* 1. 価格グループ */}
       <section className="space-y-2">
-        <h2 className="font-semibold">1. 価格表</h2>
-        <p className="text-xs text-muted-foreground">ふだんは「{def.name}」だけで足ります。会員によって料金を変えるときに、価格表を追加します。</p>
+        <h2 className="font-semibold">1. 価格グループ</h2>
+        <p className="text-xs text-muted-foreground">ふだんは「{def.name}」だけで足ります。会員によって料金を変えるときに、価格グループを追加します。</p>
         <div className="flex flex-wrap items-center gap-2">
           {lists.map((p) => (
             <span key={p.id} className="flex items-center gap-1 rounded-full border bg-background px-3 py-1 text-sm">
@@ -63,7 +63,7 @@ export default function PricesPage({ params }: { params: Promise<{ id: string }>
               {!p.is_default && (deleting === p.id
                 ? <>
                     <span className="ml-1 text-xs text-muted-foreground">削除しますか？</span>
-                    <button type="button" className="text-xs font-medium text-destructive" onClick={async () => { setDeleting(null); await act({ action: 'delete_price_list', price_list_id: p.id }, '価格表を削除しました（使っていた会員は標準に戻りました）') }}>削除する</button>
+                    <button type="button" className="text-xs font-medium text-destructive" onClick={async () => { setDeleting(null); await act({ action: 'delete_price_list', price_list_id: p.id }, '価格グループを削除しました（使っていた会員は標準に戻りました）') }}>削除する</button>
                     <button type="button" className="text-xs text-muted-foreground" onClick={() => setDeleting(null)}>やめる</button>
                   </>
                 : <button type="button" title="削除" className="text-muted-foreground hover:text-destructive" onClick={() => setDeleting(p.id)}><Trash2 className="h-3.5 w-3.5" /></button>)}
@@ -75,7 +75,7 @@ export default function PricesPage({ params }: { params: Promise<{ id: string }>
               <Button size="sm" type="submit" disabled={!newName.trim()}>追加</Button>
               <Button size="sm" type="button" variant="ghost" onClick={() => { setAdding(false); setNewName('') }}>やめる</Button>
             </form>
-          ) : <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" />価格表を追加</Button>}
+          ) : <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" />価格グループを追加</Button>}
         </div>
       </section>
 
@@ -126,18 +126,18 @@ export default function PricesPage({ params }: { params: Promise<{ id: string }>
       {/* 3. 割り当て */}
       <section className="space-y-2">
         <h2 className="font-semibold">3. 会員に割り当て</h2>
-        <p className="text-xs text-muted-foreground">会員ごとに、どの価格表の料金で見せるかを選びます。</p>
+        <p className="text-xs text-muted-foreground">会員ごとに、どの価格グループの料金で見せるかを選びます。</p>
         <div className="rounded-lg border bg-background">
           {t.stores.map((s) => (
             <div key={s.customer_id} className="flex flex-wrap items-center gap-3 border-b px-4 py-2 text-sm last:border-b-0">
               <div className="min-w-[200px] flex-1">{storeLabel(s)}<span className="ml-2 text-xs text-muted-foreground">会員 {s.customer_id}{s.pref ? `・${s.pref}` : ''}</span></div>
               <select className={selectClass + ' w-44'} value={s.price_list_id ?? ''} disabled={others.length === 0}
-                onChange={(e) => act({ action: 'update_store', customer_id: s.customer_id, price_list_id: e.target.value ? Number(e.target.value) : null }, '価格表を変えました')}>
+                onChange={(e) => act({ action: 'update_store', customer_id: s.customer_id, price_list_id: e.target.value ? Number(e.target.value) : null }, '価格グループを変えました')}>
                 {lists.map((p) => <option key={p.id} value={p.is_default ? '' : p.id}>{p.name}</option>)}
               </select>
             </div>
           ))}
-          {t.stores.length === 0 && <p className="p-4 text-sm text-muted-foreground">会員がまだいません。<Link href={`/pages/companies/${t.id}`} className="text-primary hover:underline">グループの画面</Link>で会員を追加してください。</p>}
+          {t.stores.length === 0 && <p className="p-4 text-sm text-muted-foreground">会員がまだいません。<Link href={`/pages/companies/${t.id}`} className="text-primary hover:underline">ページグループの画面</Link>で会員を追加してください。</p>}
         </div>
       </section>
 

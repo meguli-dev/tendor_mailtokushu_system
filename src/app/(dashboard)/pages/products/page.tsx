@@ -25,12 +25,12 @@ export default function ProductsPage() {
               <div className="font-medium">{p.name}</div>
               <div className="text-xs text-muted-foreground">{p.maker_code ? `仕入先 ${p.maker_code}` : '仕入先コードなし'}{p.name_variants > 1 ? `・名前の違い ${p.name_variants}通り` : ''}</div>
             </div>
-            <div className="w-40 text-right text-sm">ページ {p.page_count}<span className="text-xs text-muted-foreground">（企業 {p.company_count}）</span></div>
+            <div className="w-40 text-right text-sm">ページ {p.page_count}<span className="text-xs text-muted-foreground">（ページグループ {p.company_count}）</span></div>
             <div className="w-36 text-right text-sm">{p.min_price == null ? '' : p.min_price === p.max_price ? yen(p.min_price) : `${yen(p.min_price)}〜${yen(p.max_price)}`}</div>
           </Link>
         ))}
       </div>
-      {data && <p className="text-xs text-muted-foreground">{data.total.toLocaleString()}商品{data.total > data.products.length ? `（上位 ${data.products.length}件を表示。絞り込んでください）` : ''}・単価は各企業の標準価格</p>}
+      {data && <p className="text-xs text-muted-foreground">{data.total.toLocaleString()}商品{data.total > data.products.length ? `（上位 ${data.products.length}件を表示。絞り込んでください）` : ''}・単価は各ページグループの標準価格</p>}
     </div>
   )
 }

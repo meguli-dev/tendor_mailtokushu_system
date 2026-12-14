@@ -12,7 +12,7 @@ import type { listOrgs, relatedOfGroup } from '@/lib/org/service'
 type Data = Awaited<ReturnType<typeof relatedOfGroup>>
 type Orgs = Awaited<ReturnType<typeof listOrgs>>
 
-/** 会社を探して選ぶ（専用ページの会社がまだ決まっていないとき・変えるとき） */
+/** 企業を探して選ぶ（専用ページの企業がまだ決まっていないとき・変えるとき） */
 function OrgChooser({ onPick }: { onPick: (orgId: number) => void }) {
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<Orgs['orgs'] | null>(null)
@@ -25,7 +25,7 @@ function OrgChooser({ onPick }: { onPick: (orgId: number) => void }) {
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }} placeholder="会社名・店舗名・会員IDで会社を探す" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }} placeholder="企業名・店舗名・会員IDで企業を探す" />
         <Button type="button" variant="outline" onClick={search} disabled={loading}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}</Button>
       </div>
       {hits && (
@@ -44,8 +44,8 @@ function OrgChooser({ onPick }: { onPick: (orgId: number) => void }) {
 }
 
 /**
- * この専用ページの会社と、その会社の会員・店舗。
- * 見せている会員には印、まだの会員はここから追加できる。会社が決まっていなければ、先に会社を選ぶ
+ * この専用ページの企業と、その企業の会員・店舗。
+ * 見せている会員には印、まだの会員はここから追加できる。企業が決まっていなければ、先に企業を選ぶ
  */
 export function RelatedStores({ groupId, shownKey, onAdd, heading = true }: { groupId: number; shownKey: string; onAdd: (customerId: number) => Promise<void>; heading?: boolean }) {
   const [d, setD] = useState<Data | null>(null)
@@ -61,13 +61,13 @@ export function RelatedStores({ groupId, shownKey, onAdd, heading = true }: { gr
     <section className="space-y-2">
       {heading && (
         <div>
-          <h2 className="font-semibold">この会社の店舗</h2>
-          <p className="text-xs text-muted-foreground">この専用ページの会社の、会員と店舗です。まだ見せていない会員は、ここから追加できます。</p>
+          <h2 className="font-semibold">この企業の店舗</h2>
+          <p className="text-xs text-muted-foreground">この専用ページの企業の、会員と店舗です。まだ見せていない会員は、ここから追加できます。</p>
         </div>
       )}
       {(!d.org || changing) && (
         <div className="space-y-2 rounded-lg border bg-background p-4">
-          <p className="text-sm">{d.org ? '会社を選び直します。' : 'この専用ページの会社がまだ決まっていません。先に会社を選んでください。'}</p>
+          <p className="text-sm">{d.org ? '企業を選び直します。' : 'この専用ページの企業がまだ決まっていません。先に企業を選んでください。'}</p>
           <OrgChooser onPick={pick} />
           {changing && <Button size="sm" variant="ghost" onClick={() => setChanging(false)}>やめる</Button>}
         </div>
@@ -78,7 +78,7 @@ export function RelatedStores({ groupId, shownKey, onAdd, heading = true }: { gr
             <Link href={`/pages/orgs/${o.id}`} className="font-medium hover:underline">{o.name}</Link>
             <span className="flex items-center gap-3 text-xs text-muted-foreground">
               会員 {o.members.length}・見せている {o.members.filter((m) => m.shown).length}
-              {o.id === d.org?.id && <button type="button" className="underline hover:text-foreground" onClick={() => setChanging(true)}>会社を変える</button>}
+              {o.id === d.org?.id && <button type="button" className="underline hover:text-foreground" onClick={() => setChanging(true)}>企業を変える</button>}
             </span>
           </div>
           {o.members.map((m) => (

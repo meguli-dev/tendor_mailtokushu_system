@@ -62,17 +62,17 @@ export default function PagesHome() {
           <h1 className="text-2xl font-bold">専用ページ</h1>
           <Steps current={1} />
         </div>
-        <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" />グループを追加</Button>
+        <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" />ページグループを追加</Button>
       </div>
 
       <div className="flex gap-2 rounded-lg border bg-background p-3">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load(q.trim())} placeholder="グループ名・ページ名・会員名・会員IDで探す" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load(q.trim())} placeholder="ページグループ名・ページ名・会員名・会員IDで探す" />
         <Button variant="outline" onClick={() => load(q.trim())}><Search className="h-4 w-4" /></Button>
       </div>
 
       <div className="rounded-lg border bg-background">
         {rows === null && <div className="flex justify-center p-8"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>}
-        {rows?.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">専用ページがまだありません。「グループを追加」から始めてください。</p>}
+        {rows?.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">専用ページがまだありません。「ページグループを追加」から始めてください。</p>}
         {rows?.map((c) => (
           <div key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-3 last:border-b-0 hover:bg-muted/40">
             <Link href={`/pages/companies/${c.id}`} className="min-w-[200px] flex-1">
@@ -80,7 +80,7 @@ export default function PagesHome() {
               <div className="text-xs text-muted-foreground">見せる会員 {c.store_count}・更新 {fmtDateTime(c.updated_at)}</div>
             </Link>
             <div className="flex flex-col items-end gap-1">
-              {c.sheets.length === 0 && <span className="text-xs text-muted-foreground">注文表なし</span>}
+              {c.sheets.length === 0 && <span className="text-xs text-muted-foreground">専用ページなし</span>}
               {c.sheets.map((s) => (
                 <Link key={s.id} href={`/pages/sheets/${s.id}`} title="このページを修正する"
                   className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs hover:bg-background hover:underline">
@@ -123,7 +123,7 @@ function CreateCompanyDialog({ open, onOpenChange, onCreated }: { open: boolean;
     setSaving(true)
     try {
       const c = await api<{ id: number }>('/api/pages/companies', { method: 'POST', json: { name, customer_ids: stores.map((s) => s.id) } })
-      toast.success('グループを追加しました')
+      toast.success('ページグループを追加しました')
       onOpenChange(false); setName(''); setStores([])
       onCreated(c.id)
     } catch { /* toast済み */ } finally { setSaving(false) }
@@ -133,12 +133,12 @@ function CreateCompanyDialog({ open, onOpenChange, onCreated }: { open: boolean;
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>グループを追加</DialogTitle>
-          <DialogDescription>グループ名（会社名など）を入れて、専用ページを見せる容器ナビの会員を選びます。会員はあとから追加できます。</DialogDescription>
+          <DialogTitle>ページグループを追加</DialogTitle>
+          <DialogDescription>ページグループ名（企業名など）を入れて、専用ページを見せる容器ナビの会員を選びます。会員はあとから追加できます。</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1">
-            <label className="text-sm font-medium">グループ名</label>
+            <label className="text-sm font-medium">ページグループ名</label>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="例: 株式会社〇〇" />
           </div>
           <div className="space-y-1">

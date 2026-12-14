@@ -37,16 +37,16 @@ export function CustomerPicker({ selected, onChange, exclude = [] }: {
       </div>
       {hits && (
         <div className="max-h-64 overflow-y-auto rounded-md border">
-          {visible.length === 0 && <p className="p-3 text-sm text-muted-foreground">見つかりませんでした。新しい会員なら、会社の画面の「容器ナビから読み込む」を押してください。</p>}
+          {visible.length === 0 && <p className="p-3 text-sm text-muted-foreground">見つかりませんでした。新しい会員なら、企業の画面の「容器ナビから読み込む」を押してください。</p>}
           {visible.map((c) => (
             <label key={c.id} className="flex cursor-pointer items-start gap-2 border-b px-3 py-2 text-sm last:border-b-0 hover:bg-muted/50">
               <input type="checkbox" className="mt-1" checked={ids.has(c.id)} onChange={() => toggle(c)} />
               <span className="min-w-0 flex-1">
-                <span className="font-medium">{c.comp_name || '（会社名なし）'}</span>
+                <span className="font-medium">{c.comp_name || '（企業名なし）'}</span>
                 {c.department && <span className="ml-1">{c.department}</span>}
                 <span className="ml-2 text-xs text-muted-foreground">会員 {c.id}{c.pref ? `・${c.pref}` : ''}{c.tel ? `・${c.tel}` : ''}</span>
                 {c.parent_name && <span className="block text-xs text-muted-foreground">親会員: {c.parent_name}</span>}
-                {c.companies.length > 0 && <span className="block text-xs text-amber-700">ほかの専用ページのグループ: {c.companies.map((x) => x.name).join('、')}</span>}
+                {c.companies.length > 0 && <span className="block text-xs text-amber-700">ほかのページグループ: {c.companies.map((x) => x.name).join('、')}</span>}
               </span>
             </label>
           ))}

@@ -13,7 +13,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
   return withDp(async (ctx) => updateCompany(idOf((await params).id), await body(request, updateCompanySchema), ctx))
 }
 
-/** 店舗・価格表・注文表の操作（body.action で振り分け） */
+/** 店舗・価格グループ・専用ページの操作（body.action で振り分け） */
 export async function POST(request: Request, { params }: Ctx) {
   return withDp(async (ctx) => runCompanyAction(idOf((await params).id), await body(request, companyActionSchema), ctx))
 }

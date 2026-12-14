@@ -15,7 +15,7 @@ type Hint = Data['hints'][number]
 
 /** 新しい会員：割り当ての案を見て、OKを出す */
 function LoginCard({ l, onDone }: { l: Login; onDone: () => void }) {
-  // 'new' = 新しい会社 / 数字 = その会社に追加
+  // 'new' = 新しい企業 / 数字 = その企業に追加
   const [target, setTarget] = useState<'new' | number>(l.proposal.action === 'join' && l.proposal.org_id ? l.proposal.org_id : 'new')
   const [orgName, setOrgName] = useState(l.proposal.action === 'join' ? l.comp_name : l.proposal.org_name)
   const [stores, setStores] = useState(l.proposal.stores)
@@ -38,7 +38,7 @@ function LoginCard({ l, onDone }: { l: Login; onDone: () => void }) {
         <div className="text-xs text-muted-foreground">会員 {l.customer_id}{l.pref ? `・${l.pref}` : ''}{l.registered_at ? `・${fmtDate(l.registered_at)} 登録` : ''}{l.parent_name ? `・親会員 ${l.parent_name}` : ''}</div>
       </div>
       <div className="space-y-1.5 text-sm">
-        <div className="text-xs font-medium text-muted-foreground">どの会社に入れますか</div>
+        <div className="text-xs font-medium text-muted-foreground">どの企業に入れますか</div>
         {options.map((o) => (
           <label key={o.org_id} className="flex cursor-pointer items-start gap-2">
             <input type="radio" className="mt-1" checked={target === o.org_id} onChange={() => setTarget(o.org_id)} />
@@ -47,7 +47,7 @@ function LoginCard({ l, onDone }: { l: Login; onDone: () => void }) {
         ))}
         <label className="flex cursor-pointer items-center gap-2">
           <input type="radio" checked={target === 'new'} onChange={() => setTarget('new')} />
-          <span className="shrink-0">新しい会社として登録</span>
+          <span className="shrink-0">新しい企業として登録</span>
           {target === 'new' && <Input value={orgName} onChange={(e) => setOrgName(e.target.value)} className="h-8 max-w-sm" />}
         </label>
       </div>
@@ -88,8 +88,8 @@ function HintRow({ h, onDone }: { h: Hint; onDone: () => void }) {
           </div>
         ) : (
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => answer('escalate')}>同じ会社（平岡に連携）</Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => answer('different')}>別の会社</Button>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => answer('escalate')}>同じ企業（平岡に連携）</Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => answer('different')}>別の企業</Button>
           </div>
         )}
     </div>
@@ -110,7 +110,7 @@ export default function InboxPage() {
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-bold">確認待ち</h1>
-        <p className="text-sm text-muted-foreground">容器ナビに新しく登録された会員は、ここで会社と店舗を確認してから登録します。</p>
+        <p className="text-sm text-muted-foreground">容器ナビに新しく登録された会員は、ここで企業と店舗を確認してから登録します。</p>
       </div>
       {nothing && <p className="rounded-lg border bg-background p-6 text-center text-sm text-muted-foreground">確認待ちはありません。</p>}
 
@@ -140,8 +140,8 @@ export default function InboxPage() {
 
       {same.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-semibold">同じ会社かもしれない登録 {same.length}件</h2>
-          <p className="text-xs text-muted-foreground">名前・電話番号・メールの会社ドメインが近いものです。上ほど確からしい順です。同じ会社のときは平岡に連携され、統合は手作業で行います。</p>
+          <h2 className="font-semibold">同じ企業かもしれない登録 {same.length}件</h2>
+          <p className="text-xs text-muted-foreground">名前・電話番号・メールの企業ドメインが近いものです。上ほど確からしい順です。同じ企業のときは平岡に連携され、統合は手作業で行います。</p>
           <div className="rounded-lg border bg-background">{same.slice(0, more).map((h) => <HintRow key={h.id} h={h} onDone={load} />)}</div>
           {same.length > more && <Button variant="outline" size="sm" onClick={() => setMore(more + 50)}>もっと見る</Button>}
         </section>
@@ -149,8 +149,8 @@ export default function InboxPage() {
 
       {agent.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-semibold">代行かもしれない会社 {agent.length}件</h2>
-          <p className="text-xs text-muted-foreground">配送先に、ほかの会社の名前が入っている会社です。</p>
+          <h2 className="font-semibold">代行かもしれない企業 {agent.length}件</h2>
+          <p className="text-xs text-muted-foreground">配送先に、ほかの企業の名前が入っている企業です。</p>
           <div className="rounded-lg border bg-background">{agent.map((h) => <HintRow key={h.id} h={h} onDone={load} />)}</div>
         </section>
       )}

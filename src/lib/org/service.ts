@@ -1,11 +1,11 @@
 /**
- * 会社 → 店舗 → 専用ページ（サーバー専用）
- *   設計書: 会社店舗専用ページ_設計書_v0.1_20261213.md
+ * 企業 → 店舗 → 専用ページ（サーバー専用）
+ *   設計書: 企業店舗専用ページ_設計書_v0.1_20261213.md
  *
  *   - Bカートの会員・配送先を読む（読むだけ。Bカートには書かない）
  *   - 最初の1回は、今いる会員を全部登録する
  *   - それ以降の新しい会員は「確認待ち」に入れ、人がOKを出したら登録する
- *   - 同じ会社かも・代行かもは候補として出す。会社の統合はしない（平岡に連携）
+ *   - 同じ企業かも・代行かもは候補として出す。企業の統合はしない（平岡に連携）
  */
 import { d1All, d1Batch } from '@/lib/d1/server-db'
 import { bcartAll, type BcartCustomer, type BcartDestination } from '@/lib/dp/bcart'
@@ -132,7 +132,7 @@ export async function syncAndIntake() {
 }
 
 // =============================================================
-// 同じ会社かも・代行かも
+// 同じ企業かも・代行かも
 // =============================================================
 async function orgFacts(): Promise<OrgFacts[]> {
   const rows = await d1All<{ org_id: number; org_name: string; comp_name: string; tel: string | null; email_domain: string | null }>(
@@ -148,7 +148,7 @@ async function orgFacts(): Promise<OrgFacts[]> {
   return [...m].map(([org_id, f]) => ({ org_id, names: [...f.names], tels: [...f.tels], domains: [...f.domains] }))
 }
 
-/** 会社をまとめる：ログインと店舗を1つの会社に寄せる。専用ページ・価格表には触らない。まとめられた側は行き先を残して空にする */
+/** 企業をまとめる：ログインと店舗を1つの企業に寄せる。専用ページ・価格グループには触らない。まとめられた側は行き先を残して空にする */
 export async function mergeOrgs(orgIds: number[]) {
   const ids = [...new Set(orgIds)]
   if (ids.length < 2) return null
@@ -166,13 +166,13 @@ export async function mergeOrgs(orgIds: number[]) {
   return target
 }
 
-/** 会社名もメールの@以降も同じ会社は、聞かずにまとめる（人が「別の会社」と答えた組は除く） */
+/** 企業名もメールの@以降も同じ企業は、聞かずにまとめる（人が「別の企業」と答えた組は除く） */
 async function autoMerge() {
   let merged = 0
   for (let round = 0; round < 5; round++) {
     const decided = new Set((await d1All<{ key: string }>(`SELECT key FROM dp_org_hints WHERE status = 'different'`)).map((r) => r.key))
     const facts = await orgFacts()
-    // メールの@以降が同じ会社のうち、会社名も同じもの（顔ぶれが名前の組とずれていても拾う）
+    // メールの@以降が同じ企業のうち、企業名も同じもの（顔ぶれが名前の組とずれていても拾う）
     const autos: Array<{ org_ids: number[] }> = []
     const pairs = new Map<string, number[]>()
     for (const f of facts) for (const d of f.domains) for (const n of new Set(f.names.map(normName))) {
@@ -181,7 +181,7 @@ async function autoMerge() {
       ;(pairs.get(k) ?? pairs.set(k, []).get(k)!).push(f.org_id)
     }
     for (const [k, ids] of pairs) if (ids.length > 1 && !decided.has(`dom:${k.split('\n')[0]}`)) autos.push({ org_ids: ids })
-    // 親会員の名前でできた会社と、その親会員と同じ名前の会社（例：「オイシーズ」と「オイシーズ株式会社」）は同じ会社
+    // 親会員の名前でできた企業と、その親会員と同じ名前の企業（例：「オイシーズ」と「オイシーズ株式会社」）は同じ企業
     const parents = await d1All<{ id: number; name: string }>(`SELECT id, name FROM dp_orgs WHERE seed_key LIKE 'p:%' AND merged_into IS NULL`)
     for (const p of parents) {
       const key = normName(p.name)
@@ -200,7 +200,7 @@ async function autoMerge() {
   return merged
 }
 
-/** 候補を作り直す。人が答えを出したもの（別の会社・連携済み）は触らない */
+/** 候補を作り直す。人が答えを出したもの（別の企業・連携済み）は触らない */
 export async function refreshHints() {
   const auto_merged = await autoMerge()
   const [facts, customers, dests, orgs] = await Promise.all([
@@ -212,7 +212,7 @@ export async function refreshHints() {
   const agent = customers.flatMap((c) => {
     const o = orgOf.get(c.id)
     const n = o && o.kind === 'normal' ? looksLikeAgent(c, dests.get(c.id) ?? []) : 0
-    return n >= 2 ? [{ key: `agent:${o!.org_id}`, kind: 'agent', strength: 2, reasons: [`配送先に、別の会社の名前が${n}件あります`], org_ids: [o!.org_id] }] : []
+    return n >= 2 ? [{ key: `agent:${o!.org_id}`, kind: 'agent', strength: 2, reasons: [`配送先に、別の企業の名前が${n}件あります`], org_ids: [o!.org_id] }] : []
   })
   const all = [...same, ...agent]
   const keys = new Set(all.map((h) => h.key))
@@ -245,14 +245,14 @@ interface OrgRow { id: number; name: string; kind: 'normal' | 'agent'; hq_name: 
 const ORG_COLS = 'id, name, kind, hq_name, note, parent_id, is_hq'
 
 /** 発注のしかた（ログインの数から決まる） */
-export const patternOf = (kind: string, logins: number) => (kind === 'agent' ? '代わりに発注' : logins >= 2 ? '店舗ごとに発注' : '会社でまとめて発注')
+export const patternOf = (kind: string, logins: number) => (kind === 'agent' ? '代わりに発注' : logins >= 2 ? '店舗ごとに発注' : '企業でまとめて発注')
 
-/** 会社の種類：hq = フランチャイズ本部（下に会社がある）／ multi = 店舗が複数の会社 ／ single = 1店舗の会社 */
+/** 企業の種類：hq = フランチャイズ本部（下に企業がある）／ multi = 店舗が複数の企業 ／ single = 1店舗の企業 */
 export type OrgType = 'hq' | 'multi' | 'single'
 
 /**
- * 会社一覧。本部の下の会社は本部の行にまとめる（本部を開くと出る）。
- * q は会社名・本部・店舗名・専用ページ名・会員ID（本部の行は、下の会社の分も探す）。専用ページの多い順
+ * 企業一覧。本部の下の企業は本部の行にまとめる（本部を開くと出る）。
+ * q は企業名・本部・店舗名・専用ページ名・会員ID（本部の行は、下の企業の分も探す）。専用ページの多い順
  */
 export async function listOrgs(q?: string, type?: OrgType, flat = false) {
   const [orgs, logins, stores, sheets, pageNames] = await Promise.all([
@@ -271,7 +271,7 @@ export async function listOrgs(q?: string, type?: OrgType, flat = false) {
 
   const byId = new Map(orgs.map((o) => [o.id, o]))
   const kids = new Map<number, OrgRow[]>()
-  // flat = 会社を選ぶ部品用。本部にまとめず、1社ずつ出す
+  // flat = 企業を選ぶ部品用。本部にまとめず、1社ずつ出す
   if (!flat) for (const o of orgs) if (o.parent_id && byId.has(o.parent_id)) (kids.get(o.parent_id) ?? kids.set(o.parent_id, []).get(o.parent_id)!).push(o)
   const ws = words(q)
   const all = orgs.filter((o) => flat || !(o.parent_id && byId.has(o.parent_id))).map((o) => {
@@ -297,7 +297,7 @@ export async function listOrgs(q?: string, type?: OrgType, flat = false) {
 
 interface SheetOfLogin { customer_id: number; sheet_id: number; sheet_name: string; hidden: number; company_id: number; group_name: string; last_applied_at: string | null; updated_at: string; bcart_product_id: number | null }
 
-/** 専用ページを店舗に当てる：そのログインの店舗が1つならその店舗。複数なら店舗名とページ名（まとまりの名前）の一致で当てる */
+/** 専用ページを店舗に当てる：そのログインの店舗が1つならその店舗。複数なら店舗名とページ名（ページグループの名前）の一致で当てる */
 function assignPages(live: Array<{ id: number; customer_id: number; name: string }>, pages: Array<{ sheet_id: number; name: string; group_name: string; customer_ids: number[] }>) {
   const assigned = new Map<number, number[]>()   // store_id → sheet_ids
   const unassigned = new Set<number>()
@@ -314,10 +314,10 @@ function assignPages(live: Array<{ id: number; customer_id: number; name: string
   return { assigned, unassigned }
 }
 
-/** 会社の中身：ログイン・店舗・専用ページ。専用ページは店舗名で突き合わせて店舗ごとに並べる */
+/** 企業の中身：ログイン・店舗・専用ページ。専用ページは店舗名で突き合わせて店舗ごとに並べる */
 export async function orgDetail(id: number) {
   const [found] = await d1All<OrgRow & { merged_into: number | null }>(`SELECT ${ORG_COLS}, merged_into FROM dp_orgs WHERE id = ?`, [id])
-  if (!found) throw new DpError('この会社は見つかりません', 404)
+  if (!found) throw new DpError('この企業は見つかりません', 404)
   if (found.merged_into) return orgDetail(found.merged_into)   // まとめた先を出す
   const { merged_into: _m, ...org } = found; void _m
   const [logins, stores, sheets, hints] = await Promise.all([
@@ -346,7 +346,7 @@ export async function orgDetail(id: number) {
   const storesOf = (cid: number) => live.filter((s) => s.customer_id === cid)
   const uniq = (a: number[]) => [...new Set(a)]
 
-  // 本部なら、下の会社（加盟会社）と、その店舗数・専用ページ
+  // 本部なら、下の企業（加盟企業）と、その店舗数・専用ページ
   const [parent] = org.parent_id ? await d1All<{ id: number; name: string }>('SELECT id, name FROM dp_orgs WHERE id = ? AND merged_into IS NULL', [org.parent_id]) : []
   const kidRows = await d1All<{ id: number; name: string }>('SELECT id, name FROM dp_orgs WHERE parent_id = ? AND merged_into IS NULL ORDER BY name', [id])
   const [kidStores, kidSheets] = kidRows.length ? await Promise.all([
@@ -365,7 +365,7 @@ export async function orgDetail(id: number) {
     p.customer_ids.push(s.customer_id)
     if (!s.gone_at) p.disabled = false
   }
-  // 下の会社も、店舗ごとに専用ページを当てる（本部 → 会社 → 店舗 → 専用ページ）
+  // 下の企業も、店舗ごとに専用ページを当てる（本部 → 企業 → 店舗 → 専用ページ）
   const children = kidRows.map((k) => {
     const st = kidStores.filter((x) => x.org_id === k.id)
     const pg = [...(kidPages.get(k.id)?.values() ?? [])]
@@ -394,7 +394,7 @@ export async function orgDetail(id: number) {
   }
 }
 
-/** その会員（ログイン）の置き場所：本部 → 会社、と、その会員で発注する店舗の名前 */
+/** その会員（ログイン）の置き場所：本部 → 企業、と、その会員で発注する店舗の名前 */
 export async function placeOfLogin(customerId: number) {
   const [o] = await d1All<{ id: number; name: string; parent_id: number | null; parent_name: string | null }>(
     `SELECT o.id, o.name, p.id parent_id, p.name parent_name FROM dp_logins l JOIN dp_orgs o ON o.id = l.org_id
@@ -404,7 +404,7 @@ export async function placeOfLogin(customerId: number) {
   return { org: { id: o.id, name: o.name }, parent: o.parent_id ? { id: o.parent_id, name: o.parent_name ?? '' } : null, stores: stores.map((x) => x.name) }
 }
 
-/** 店舗一覧。q は店舗名・都道府県・会社名・会員ID */
+/** 店舗一覧。q は店舗名・都道府県・企業名・会員ID */
 export async function listStores(q?: string) {
   const rows = await d1All<{ id: number; name: string; pref: string | null; customer_id: number; destination_id: number | null; org_id: number; org_name: string; gone_at: string | null }>(
     `SELECT s.id, s.name, s.pref, s.customer_id, s.destination_id, s.org_id, o.name org_name, s.gone_at FROM dp_stores s JOIN dp_orgs o ON o.id = s.org_id WHERE s.status = 'ok'`)
@@ -423,7 +423,7 @@ export async function listStores(q?: string) {
 // =============================================================
 // 確認待ち
 // =============================================================
-/** 確認待ち：新しい会員（割り当ての案つき）・増えた配送先・同じ会社かも・代行かも */
+/** 確認待ち：新しい会員（割り当ての案つき）・増えた配送先・同じ企業かも・代行かも */
 export async function inbox() {
   const [pending, facts, dests, orgNames, pendingStores, hints] = await Promise.all([
     d1All<Customer & { status: string; bcart_created_at: string | null }>(
@@ -442,7 +442,7 @@ export async function inbox() {
     const plan = planLogin(c, dests.get(c.id) ?? [])
     const parentOrg = plan.seed_key.startsWith('p:') ? bySeed.get(plan.seed_key) : undefined
     const cands = candidatesFor(c, facts).map((x) => ({ ...x, name: nameOf.get(x.org_id) ?? '' }))
-    // 案：テスト用 → 外す / 親会員の会社がある → そこに追加 / 強い候補がある → そこに追加 / それ以外 → 新しい会社
+    // 案：テスト用 → 外す / 親会員の企業がある → そこに追加 / 強い候補がある → そこに追加 / それ以外 → 新しい企業
     const join = parentOrg ? { org_id: parentOrg.id, name: parentOrg.name, reasons: ['親会員が同じ'] }
       : cands[0]?.strength === 3 ? { org_id: cands[0].org_id, name: cands[0].name, reasons: cands[0].reasons } : null
     return {
@@ -455,12 +455,12 @@ export async function inbox() {
     logins, stores: pendingStores,
     hints: hints.map((h) => {
       const ids = JSON.parse(h.org_ids) as number[]
-      return { id: h.id, kind: h.kind, strength: h.strength, status: h.status, note: h.note, reasons: JSON.parse(h.reasons) as string[], orgs: ids.map((i) => ({ id: i, name: nameOf.get(i) ?? `会社 ${i}` })) }
+      return { id: h.id, kind: h.kind, strength: h.strength, status: h.status, note: h.note, reasons: JSON.parse(h.reasons) as string[], orgs: ids.map((i) => ({ id: i, name: nameOf.get(i) ?? `企業 ${i}` })) }
     }),
   }
 }
 
-/** 新しい会員にOKを出す：既存の会社に追加（org_id）か、新しい会社（org_name）。test で外す、hold で保留 */
+/** 新しい会員にOKを出す：既存の企業に追加（org_id）か、新しい企業（org_name）。test で外す、hold で保留 */
 export async function decideLogin(ctx: DpCtx, input: { customer_id: number; action: 'ok' | 'test' | 'hold'; org_id?: number | null; org_name?: string | null; hq_name?: string | null; stores?: StorePlan[] }) {
   const [login] = await d1All<{ status: string }>('SELECT status FROM dp_logins WHERE customer_id = ?', [input.customer_id])
   if (!login) throw new DpError('この会員は見つかりません', 404)
@@ -472,10 +472,10 @@ export async function decideLogin(ctx: DpCtx, input: { customer_id: number; acti
   }
   let orgId = input.org_id ?? null
   if (orgId) {
-    if (!(await d1All('SELECT id FROM dp_orgs WHERE id = ?', [orgId])).length) throw new DpError('追加先の会社が見つかりません', 404)
+    if (!(await d1All('SELECT id FROM dp_orgs WHERE id = ?', [orgId])).length) throw new DpError('追加先の企業が見つかりません', 404)
   } else {
     const name = input.org_name?.trim()
-    if (!name) throw new DpError('会社名を入れてください')
+    if (!name) throw new DpError('企業名を入れてください')
     const seed = `c:${input.customer_id}`
     await d1Batch([{ sql: 'INSERT INTO dp_orgs (name, hq_name, seed_key) VALUES (?, ?, ?) ON CONFLICT (seed_key) DO UPDATE SET name = excluded.name, hq_name = excluded.hq_name', params: [name, input.hq_name?.trim() || null, seed] }])
     orgId = (await d1All<{ id: number }>('SELECT id FROM dp_orgs WHERE seed_key = ?', [seed]))[0].id
@@ -500,7 +500,7 @@ export async function decideStore(_ctx: DpCtx, input: { store_id: number; name?:
   return { ok: true }
 }
 
-/** 候補への答え：different = 別の会社 / escalate = 平岡に連携（統合は手動） / agent = 代行にする / not_agent = 代行ではない */
+/** 候補への答え：different = 別の企業 / escalate = 平岡に連携（統合は手動） / agent = 代行にする / not_agent = 代行ではない */
 export async function decideHint(ctx: DpCtx, input: { hint_id: number; answer: 'different' | 'escalate' | 'agent' | 'not_agent'; note?: string | null }) {
   const [h] = await d1All<{ id: number; kind: string; org_ids: string }>('SELECT id, kind, org_ids FROM dp_org_hints WHERE id = ?', [input.hint_id])
   if (!h) throw new DpError('この候補は見つかりません', 404)
@@ -517,7 +517,7 @@ export async function decideHint(ctx: DpCtx, input: { hint_id: number; answer: '
 
 export async function updateOrg(_ctx: DpCtx, id: number, patch: { name?: string; kind?: 'normal' | 'agent'; note?: string | null; hq_name?: string | null }) {
   const sets: string[] = []; const params: unknown[] = []
-  if (patch.name !== undefined) { if (!patch.name.trim()) throw new DpError('会社名を入れてください'); sets.push('name = ?'); params.push(patch.name.trim()) }
+  if (patch.name !== undefined) { if (!patch.name.trim()) throw new DpError('企業名を入れてください'); sets.push('name = ?'); params.push(patch.name.trim()) }
   if (patch.kind !== undefined) { sets.push('kind = ?'); params.push(patch.kind) }
   if (patch.note !== undefined) { sets.push('note = ?'); params.push(patch.note?.trim() || null) }
   if (patch.hq_name !== undefined) { sets.push('hq_name = ?'); params.push(patch.hq_name?.trim() || null) }
@@ -527,7 +527,7 @@ export async function updateOrg(_ctx: DpCtx, id: number, patch: { name?: string;
 }
 
 // =============================================================
-// 本部（フランチャイズ本部）→ 会社
+// 本部（フランチャイズ本部）→ 企業
 // =============================================================
 /** 名前から本部を探す。なければ作る */
 async function ensureHq(name: string): Promise<number> {
@@ -542,20 +542,20 @@ async function ensureHq(name: string): Promise<number> {
   return (await d1All<{ id: number }>('SELECT id FROM dp_orgs WHERE seed_key = ?', [`hq:${n}`]))[0].id
 }
 
-/** 会社を本部の下に入れる（id か、本部の名前）。null で本部から外す。本部の下に本部は置かない */
+/** 企業を本部の下に入れる（id か、本部の名前）。null で本部から外す。本部の下に本部は置かない */
 export async function setParent(_ctx: DpCtx, orgId: number, to: { id?: number | null; name?: string | null } | null) {
   const [org] = await d1All<{ id: number; name: string }>('SELECT id, name FROM dp_orgs WHERE id = ? AND merged_into IS NULL', [orgId])
-  if (!org) throw new DpError('この会社は見つかりません', 404)
+  if (!org) throw new DpError('この企業は見つかりません', 404)
   if (!to || (!to.id && !to.name?.trim())) {
     await d1Batch([{ sql: 'UPDATE dp_orgs SET parent_id = NULL, hq_name = NULL, updated_at = ? WHERE id = ?', params: [now(), orgId] }])
     return { ok: true }
   }
-  if ((await d1All('SELECT id FROM dp_orgs WHERE parent_id = ? AND merged_into IS NULL LIMIT 1', [orgId])).length) throw new DpError('この会社は本部です（下に会社があります）。本部を別の本部の下には入れられません')
+  if ((await d1All('SELECT id FROM dp_orgs WHERE parent_id = ? AND merged_into IS NULL LIMIT 1', [orgId])).length) throw new DpError('この企業は本部です（下に企業があります）。本部を別の本部の下には入れられません')
   const parentId = to.id ?? await ensureHq(to.name!)
   if (parentId === orgId) throw new DpError('自分自身を本部にはできません')
   const [parent] = await d1All<{ id: number; name: string; parent_id: number | null }>('SELECT id, name, parent_id FROM dp_orgs WHERE id = ? AND merged_into IS NULL', [parentId])
   if (!parent) throw new DpError('本部が見つかりません', 404)
-  if (parent.parent_id) throw new DpError('その会社は別の本部の下にあります。本部にはできません')
+  if (parent.parent_id) throw new DpError('その企業は別の本部の下にあります。本部にはできません')
   await d1Batch([
     { sql: 'UPDATE dp_orgs SET is_hq = 1 WHERE id = ?', params: [parentId] },
     { sql: 'UPDATE dp_orgs SET parent_id = ?, hq_name = ?, updated_at = ? WHERE id = ?', params: [parentId, parent.name, now(), orgId] },
@@ -563,7 +563,7 @@ export async function setParent(_ctx: DpCtx, orgId: number, to: { id?: number | 
   return { ok: true, parent_id: parentId }
 }
 
-/** 専用ページのグループごとに、見せている会員の会社（まとめた先・本部の有無つき） */
+/** ページグループごとに、見せている会員の企業（まとめた先・本部の有無つき） */
 async function groupOrgs() {
   const rows = await d1All<{ group_id: number; group_name: string; org_id: number; org_name: string; parent_id: number | null; is_hq: number }>(
     `SELECT DISTINCT g.id group_id, g.name group_name, o.id org_id, o.name org_name, o.parent_id, o.is_hq
@@ -576,7 +576,7 @@ async function groupOrgs() {
   return [...m.values()]
 }
 
-/** 1つのグループから、本部の案を作る：すでに本部のある会社が混ざっていればその本部に追加、なければグループ名で新しい本部 */
+/** 1つのページグループから、本部の案を作る：すでに本部のある企業が混ざっていればその本部に追加、なければページグループ名で新しい本部 */
 function planHq(g: Awaited<ReturnType<typeof groupOrgs>>[number], names: Map<number, string>) {
   if (g.orgs.length < 2) return null
   const votes = new Map<number, number>()
@@ -591,7 +591,7 @@ function planHq(g: Awaited<ReturnType<typeof groupOrgs>>[number], names: Map<num
   }
 }
 
-/** 本部の一覧と、本部の候補（同じ専用ページを、複数の会社に見せている → 同じフランチャイズかも） */
+/** 本部の一覧と、本部の候補（同じ専用ページを、複数の企業に見せている → 同じフランチャイズかも） */
 export async function hqOverview() {
   const [hqs, groups] = await Promise.all([
     d1All<{ id: number; name: string }>('SELECT id, name FROM dp_orgs WHERE is_hq = 1 AND merged_into IS NULL ORDER BY name'),
@@ -610,8 +610,8 @@ export async function decideHq(ctx: DpCtx, input: { group_id: number; action: 'a
   const g = (await groupOrgs()).find((x) => x.group_id === input.group_id)
   const hqs = await d1All<{ id: number; name: string }>('SELECT id, name FROM dp_orgs WHERE is_hq = 1 AND merged_into IS NULL')
   const plan = g && planHq(g, new Map(hqs.map((h) => [h.id, h.name])))
-  if (!plan) throw new DpError('この候補は、もうまとめる会社がありません')
-  // 新しい本部の名前と同じ名前の会社が中にあれば、その会社を本部にする（本部そのものの登録）
+  if (!plan) throw new DpError('この候補は、もうまとめる企業がありません')
+  // 新しい本部の名前と同じ名前の企業が中にあれば、その企業を本部にする（本部そのものの登録）
   const name = input.name?.trim() || plan.group_name
   const self = input.parent_id || plan.target ? null : plan.orgs.find((o) => normName(o.name) === normName(name))
   const parentId = input.parent_id ?? plan.target?.id ?? self?.id ?? await ensureHq(name)
@@ -644,8 +644,8 @@ export async function takeUnnotified() {
 }
 
 /**
- * 専用ページのグループが、どの会社のものか。
- * 覚えていなければ、見せている会員のいちばん多い会社を覚える。見せる会員が0件になっても、会社は残る
+ * ページグループが、どの企業のものか。
+ * 覚えていなければ、見せている会員のいちばん多い企業を覚える。見せる会員が0件になっても、企業は残る
  */
 export async function groupOrg(companyId: number): Promise<{ id: number; name: string } | null> {
   const [g] = await d1All<{ org_id: number | null }>('SELECT org_id FROM dp_companies WHERE id = ?', [companyId])
@@ -660,7 +660,7 @@ export async function groupOrg(companyId: number): Promise<{ id: number; name: s
     await d1Batch([{ sql: 'UPDATE dp_companies SET org_id = ? WHERE id = ? AND org_id IS NULL', params: [orgId, companyId] }])
   }
   const [o] = await d1All<{ id: number; name: string; merged_into: number | null }>('SELECT id, name, merged_into FROM dp_orgs WHERE id = ?', [orgId])
-  if (o?.merged_into) {   // まとめられた会社なら、まとめた先に付け替える
+  if (o?.merged_into) {   // まとめられた企業なら、まとめた先に付け替える
     await d1Batch([{ sql: 'UPDATE dp_companies SET org_id = ? WHERE id = ?', params: [o.merged_into, companyId] }])
     const [t] = await d1All<{ id: number; name: string }>('SELECT id, name FROM dp_orgs WHERE id = ?', [o.merged_into])
     return t ?? null
@@ -668,14 +668,14 @@ export async function groupOrg(companyId: number): Promise<{ id: number; name: s
   return o ? { id: o.id, name: o.name } : null
 }
 
-/** 専用ページのグループの会社を決める・変える */
+/** ページグループの企業を決める・変える */
 export async function setGroupOrg(_ctx: DpCtx, companyId: number, orgId: number) {
-  if (!(await d1All('SELECT id FROM dp_orgs WHERE id = ? AND merged_into IS NULL', [orgId])).length) throw new DpError('この会社は見つかりません', 404)
+  if (!(await d1All('SELECT id FROM dp_orgs WHERE id = ? AND merged_into IS NULL', [orgId])).length) throw new DpError('この企業は見つかりません', 404)
   await d1Batch([{ sql: 'UPDATE dp_companies SET org_id = ? WHERE id = ?', params: [orgId, companyId] }])
   return relatedOfGroup(companyId)
 }
 
-/** 専用ページのグループの会社と、会社の会員・店舗。見せている会員には shown が付く */
+/** ページグループの企業と、企業の会員・店舗。見せている会員には shown が付く */
 export async function relatedOfGroup(companyId: number) {
   const org = await groupOrg(companyId)
   const shown = (await d1All<{ customer_id: number }>('SELECT customer_id FROM dp_company_stores WHERE company_id = ?', [companyId])).map((r) => r.customer_id)
@@ -688,7 +688,7 @@ export async function relatedOfGroup(companyId: number) {
   }
 }
 
-/** その会員たちの会社（と、指定した会社）と、会社にぶら下がる会員・店舗 */
+/** その会員たちの企業（と、指定した企業）と、企業にぶら下がる会員・店舗 */
 export async function relatedOf(customerIds: number[], orgIds: number[] = []) {
   const ids = customerIds.slice(0, 80)
   if (!ids.length && !orgIds.length) return { orgs: [] }

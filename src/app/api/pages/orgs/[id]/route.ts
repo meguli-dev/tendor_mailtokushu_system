@@ -16,7 +16,7 @@ const patch = z.object({
   parent: z.object({ id: z.number().int().positive().nullable().optional(), name: z.string().nullable().optional() }).nullable().optional(),
 })
 
-/** 会社名・代行かどうか・メモ、店舗名の修正、本部の付け外し */
+/** 企業名・代行かどうか・メモ、店舗名の修正、本部の付け外し */
 export async function PATCH(request: Request, { params }: P) {
   const { id } = await params
   return withDp(async (ctx) => {

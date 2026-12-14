@@ -1,6 +1,6 @@
 /**
- * 価格表の画面。グループ（専用ページのまとまり）の中で、商品ごと・価格表ごとの単価を1か所で直す。
- * 単価の持ち方は今まで通り（ページの行 × 価格表）。同じ商品が複数のページにあれば、まとめて同じ単価を書く。
+ * 価格グループの画面。ページグループ（ページグループ）の中で、商品ごと・価格グループごとの単価を1か所で直す。
+ * 単価の持ち方は今まで通り（ページの行 × 価格グループ）。同じ商品が複数のページにあれば、まとめて同じ単価を書く。
  */
 import { d1All, d1Batch } from '@/lib/d1/server-db'
 import { DpError, type DpCtx } from './errors'
@@ -72,11 +72,11 @@ export async function priceTable(companyId: number) {
 }
 export type PriceTable = Awaited<ReturnType<typeof priceTable>>
 
-/** 商品1つ × 価格表1つの単価を、グループ内のその商品の行すべてに書く。value が null なら消す（標準は消せない） */
+/** 商品1つ × 価格グループ1つの単価を、ページグループ内のその商品の行すべてに書く。value が null なら消す（標準は消せない） */
 export async function setGroupPrice(companyId: number, key: string, priceListId: number, value: number | null, ctx: DpCtx) {
   if (value != null && (!Number.isFinite(value) || value < 0)) throw new DpError(`単価が不正です: ${value}`)
   const [pl] = await d1All<{ id: number; is_default: number }>('SELECT id, is_default FROM dp_price_lists WHERE id = ? AND company_id = ?', [priceListId, companyId])
-  if (!pl) throw new DpError('この価格表は見つかりません', 404)
+  if (!pl) throw new DpError('この価格グループは見つかりません', 404)
   if (value == null && pl.is_default) throw new DpError('標準の価格は空にできません')
 
   const lines = (await groupLines(companyId)).filter((l) => rowKey(l) === key)
@@ -102,7 +102,7 @@ export async function setGroupPrice(companyId: number, key: string, priceListId:
   return priceTable(companyId)
 }
 
-/** ページに商品を追加したとき、同じグループの同じ商品（入数も同じ）に付いている単価。価格表ID → 単価。ページで違う価格表は入れない */
+/** ページに商品を追加したとき、同じページグループの同じ商品（入数も同じ）に付いている単価。価格グループID → 単価。ページで違う価格グループは入れない */
 export async function knownPrices(companyId: number, item: { maker_code: string | null; name: string; quantity: number }): Promise<Map<number, number>> {
   const key = rowKey(item)
   const ids = new Set((await groupLines(companyId)).filter((l) => rowKey(l) === key).map((l) => l.id))

@@ -10,12 +10,12 @@ const setSchema = z.object({
   unit_price: z.number().nonnegative().nullable(),
 })
 
-/** 価格表（商品 × 価格表の単価） */
+/** 価格グループ（商品 × 価格グループの単価） */
 export async function GET(_req: Request, { params }: Ctx) {
   return withDp(async () => priceTable(idOf((await params).id)))
 }
 
-/** 商品1つ × 価格表1つの単価を入れる。その商品を載せている全ページに効く */
+/** 商品1つ × 価格グループ1つの単価を入れる。その商品を載せている全ページに効く */
 export async function POST(request: Request, { params }: Ctx) {
   return withDp(async (ctx) => {
     const b = await body(request, setSchema)

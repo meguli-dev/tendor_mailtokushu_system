@@ -15,10 +15,10 @@ export default function StoresPage() {
         <h1 className="text-2xl font-bold">店舗</h1>
         <p className="text-sm text-muted-foreground">店舗を選ぶと、その店舗が発注するときに見えている専用ページと単価が出ます。問い合わせの電話を受けたときなどに使います。</p>
       </div>
-      <SearchBox q={q} setQ={setQ} onSearch={load} placeholder="店舗名・都道府県・会社名・専用ページ名・会員IDで探す" />
+      <SearchBox q={q} setQ={setQ} onSearch={load} placeholder="店舗名・都道府県・企業名・専用ページ名・会員IDで探す" />
       <div className="rounded-lg border bg-background">
         {!data && <Spinner />}
-        {data?.stores.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">見つかりませんでした。会社の登録がまだのときは「会社」から登録してください。</p>}
+        {data?.stores.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">見つかりませんでした。企業の登録がまだのときは「企業」から登録してください。</p>}
         {data?.stores.map((s) => (
           <Link key={s.id} href={`/pages/stores/${s.customer_id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-3 last:border-b-0 hover:bg-muted/40">
             <div className="min-w-[220px] flex-1">

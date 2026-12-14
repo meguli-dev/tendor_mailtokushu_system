@@ -36,9 +36,9 @@ export default function StoreDetailPage({ params }: { params: Promise<{ cid: str
 
   return (
     <div className="space-y-4">
-      {/* 本部 → 会社 → 店舗 の順に戻れるようにする。会社に入っていない会員は、店舗一覧から */}
+      {/* 本部 → 企業 → 店舗 の順に戻れるようにする。企業に入っていない会員は、店舗一覧から */}
       <Crumbs items={d.place
-        ? [{ href: '/pages/orgs', label: '会社' }, ...(d.place.parent ? [{ href: `/pages/orgs/${d.place.parent.id}`, label: d.place.parent.name }] : []), { href: `/pages/orgs/${d.place.org.id}`, label: d.place.org.name }, { label: name }]
+        ? [{ href: '/pages/orgs', label: '企業' }, ...(d.place.parent ? [{ href: `/pages/orgs/${d.place.parent.id}`, label: d.place.parent.name }] : []), { href: `/pages/orgs/${d.place.org.id}`, label: d.place.org.name }, { label: name }]
         : [{ href: '/pages/stores', label: '店舗' }, { label: name }]} />
       <div className="space-y-1">
         <h1 className="text-2xl font-bold">{name}</h1>

@@ -45,12 +45,12 @@ export async function companyForAi(id: number) {
   }
 }
 
-/** 価格表の指定（ID・名前・「標準」）→ ID。null は標準 */
+/** 価格グループの指定（ID・名前・「標準」）→ ID。null は標準 */
 export async function resolvePriceListRef(companyId: number, ref: string | number | null | undefined): Promise<number | null | undefined> {
   if (ref === undefined) return undefined
   if (ref === null || ref === '標準' || ref === 'default') return null
   const c = await getCompany(companyId)
   const pl = c.price_lists.find((p) => String(p.id) === String(ref) || p.name === ref)
-  if (!pl) throw new DpError(`価格表「${ref}」が見つかりません（${c.price_lists.map((p) => p.name).join('・')}）`)
+  if (!pl) throw new DpError(`価格グループ「${ref}」が見つかりません（${c.price_lists.map((p) => p.name).join('・')}）`)
   return pl.is_default ? null : pl.id
 }

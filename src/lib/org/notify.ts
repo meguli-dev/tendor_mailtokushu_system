@@ -54,6 +54,6 @@ export async function notifyNewLogins() {
   if (!rows.length) return { notified: 0 }
   const list = rows.slice(0, 50).map((r) => `<li>${esc(r.comp_name || `会員 ${r.id}`)}（会員 ${r.id}${r.pref ? `・${esc(r.pref)}` : ''}）</li>`).join('')
   await send(to, `【業務ポータル】容器ナビに新しい会員が${rows.length}件あります`,
-    `<p>容器ナビに新しい会員登録がありました。業務ポータルの「確認待ち」で、会社と店舗の割り当てを確認してください。</p><ul>${list}</ul>${rows.length > 50 ? `<p>ほか ${rows.length - 50}件</p>` : ''}${inboxLink()}`)
+    `<p>容器ナビに新しい会員登録がありました。業務ポータルの「確認待ち」で、企業と店舗の割り当てを確認してください。</p><ul>${list}</ul>${rows.length > 50 ? `<p>ほか ${rows.length - 50}件</p>` : ''}${inboxLink()}`)
   return { notified: rows.length }
 }

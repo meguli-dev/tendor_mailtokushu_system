@@ -7,17 +7,17 @@ import { Building2, Inbox, Package, Store } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const TABS = [
-  // グループ（/pages・/pages/companies）と修正画面（/pages/sheets）は、会社から入る画面なので「会社」を光らせる
-  { href: '/pages/orgs', label: '会社', icon: Building2, match: (p: string) => p.startsWith('/pages/orgs') || p === '/pages' || p.startsWith('/pages/companies') || p.startsWith('/pages/sheets') },
+  // ページグループ（/pages・/pages/companies）と修正画面（/pages/sheets）は、企業から入る画面なので「企業」を光らせる
+  { href: '/pages/orgs', label: '企業', icon: Building2, match: (p: string) => p.startsWith('/pages/orgs') || p === '/pages' || p.startsWith('/pages/companies') || p.startsWith('/pages/sheets') },
   { href: '/pages/stores', label: '店舗', icon: Store, match: (p: string) => p.startsWith('/pages/stores') },
   { href: '/pages/products', label: '商品', icon: Package, match: (p: string) => p.startsWith('/pages/products') },
   { href: '/pages/inbox', label: '確認待ち', icon: Inbox, match: (p: string) => p.startsWith('/pages/inbox') },
 ]
 
-/** 専用ページの子タブ（会社〔本部 → 会社 → 店舗〕・店舗・商品から探す・確認待ち）。専用ページは会社・店舗の画面から開く */
+/** 専用ページの子タブ（企業〔本部 → 企業 → 店舗〕・店舗・商品から探す・確認待ち）。専用ページは企業・店舗の画面から開く */
 export function PagesTabs() {
   const path = usePathname()
-  // 会社・店舗・商品の画面から修正画面に来たときは、来たほうのタブを光らせる
+  // 企業・店舗・商品の画面から修正画面に来たときは、来たほうのタブを光らせる
   const from = useSearchParams().get('from')
   const p = path.startsWith('/pages/sheets') && from?.startsWith('/pages/') ? from : path
   const [waiting, setWaiting] = useState(0)

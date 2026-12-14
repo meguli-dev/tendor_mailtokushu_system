@@ -13,12 +13,12 @@ export async function PATCH(request: Request, { params }: Ctx) {
   return withDp(async (ctx) => updateSheet(idOf((await params).id), await body(request, updateSheetSchema), ctx))
 }
 
-/** 下書きの注文表を消す（反映済みは消せない） */
+/** 下書きの専用ページを消す（反映済みは消せない） */
 export async function DELETE(_req: Request, { params }: Ctx) {
   return withDp(async (ctx) => deleteSheet(idOf((await params).id), ctx))
 }
 
-/** 行・価格・非表示・取り込み直し・企業の移動（body.action で振り分け） */
+/** 行・価格・非表示・取り込み直し・ページグループの移動（body.action で振り分け） */
 export async function POST(request: Request, { params }: Ctx) {
   return withDp(async (ctx) => runSheetAction(idOf((await params).id), await body(request, sheetActionSchema), ctx))
 }

@@ -1,7 +1,7 @@
 import { withDp } from '@/lib/dp/api'
 import { listOrgs, type OrgType } from '@/lib/org/service'
 
-/** 会社一覧（会社名・店舗名・会員IDで探す。type で 本部／複数店舗／1店舗 に絞る） */
+/** 企業一覧（企業名・店舗名・会員IDで探す。type で 本部／複数店舗／1店舗 に絞る） */
 export async function GET(request: Request) {
   const sp = new URL(request.url).searchParams
   const t = sp.get('type')

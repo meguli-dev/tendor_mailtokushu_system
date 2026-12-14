@@ -3,14 +3,14 @@ import { z } from 'zod'
 const id = z.number().int().positive()
 const ids = z.array(id).max(500)
 export const priceInput = z.record(z.string(), z.number().nonnegative().nullable())
-  .describe('価格表ID または 価格表名（「標準」など）→ 単価（円、税抜）。null でその価格表の価格を消す')
+  .describe('価格グループID または 価格グループ名（「標準」など）→ 単価（円、税抜）。null でその価格グループの価格を消す')
 const freight = z.enum(['included', 'separate'])
 const kind = z.enum(['page', 'order_page'])
 /** 商品画像のパス。Bカートにある画像だけ（HTMLに入れるので記号は通さない） */
 const imagePath = z.string().trim().max(255).regex(/^\/[^"'<>\s]+$/, '画像のパスは / で始まるBカートのパスを入れてください')
 
 export const createCompanySchema = z.object({
-  name: z.string().trim().min(1, '企業名を入れてください').max(200),
+  name: z.string().trim().min(1, 'ページグループ名を入れてください').max(200),
   note: z.string().max(2000).nullish(),
   customer_ids: ids.optional(),
   hq_customer_ids: ids.optional(),

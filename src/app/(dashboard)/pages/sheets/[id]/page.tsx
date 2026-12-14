@@ -18,8 +18,8 @@ import type { CatalogHit, SheetDetail, SheetLine } from '@/lib/dp/service'
 import { cn } from '@/lib/utils'
 
 const ACTION_LABEL: Record<string, string> = {
-  'sheet.create': '注文表を作成', 'sheet.update': '注文表を変更', 'line.add': '商品を追加', 'line.update': '商品を変更（名前・送料・画像など）', 'line.fix_images': '旧ドメインの画像を直す', 'line.remove': '商品を外す',
-  'sheet.hide': 'ページを非表示', 'sheet.show': 'ページを表示', 'sheet.refresh': 'Bカートから取り込み直し', 'sheet.move': '企業を移動', 'sheet.copy': 'コピーして作成',
+  'sheet.create': '専用ページを作成', 'sheet.update': '専用ページを変更', 'line.add': '商品を追加', 'line.update': '商品を変更（名前・送料・画像など）', 'line.fix_images': '旧ドメインの画像を直す', 'line.remove': '商品を外す',
+  'sheet.hide': 'ページを非表示', 'sheet.show': 'ページを表示', 'sheet.refresh': 'Bカートから取り込み直し', 'sheet.move': 'ページグループを移動', 'sheet.copy': 'コピーして作成',
   'price.set': '価格を変更', 'apply.ok': 'Bカートに反映', 'apply.partial': '反映（一部失敗）', 'apply.error': '反映失敗',
 }
 const VIA_LABEL: Record<string, string> = { screen: '画面', mcp: 'Claude', gpt: 'GPT', system: '自動' }
@@ -96,7 +96,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
   return (
     <div className="space-y-5">
       <div className="space-y-1">
-        <Crumbs items={[...(from ? [...(fromTab ? [fromTab] : []), from] : [{ href: '/pages', label: '企業' }]), { href: `/pages/companies/${s.company.id}`, label: s.company.name }, { label: s.name }]} />
+        <Crumbs items={[...(from ? [...(fromTab ? [fromTab] : []), from] : [{ href: '/pages', label: 'ページグループ' }]), { href: `/pages/companies/${s.company.id}`, label: s.company.name }, { label: s.name }]} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <EditableText value={s.name} className="text-2xl font-bold" onSave={(name) => patch({ name })} />
@@ -124,7 +124,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
               </span>
             : <Button size="sm" variant="outline" onClick={() => setConfirming('refresh')}><Download className="h-3.5 w-3.5" />Bカートの今の内容で取り込み直す</Button>)}
           <Button size="sm" variant="outline" onClick={() => setCopying(true)}><Copy className="h-3.5 w-3.5" />このページをコピー</Button>
-          <Button size="sm" variant="outline" onClick={() => setMoving(true)}><ArrowRightLeft className="h-3.5 w-3.5" />別の企業に移す</Button>
+          <Button size="sm" variant="outline" onClick={() => setMoving(true)}><ArrowRightLeft className="h-3.5 w-3.5" />別のページグループに移す</Button>
           {!s.bcart_product_id && (confirming === 'delete'
             ? <span className="flex items-center gap-1 text-xs">この下書きを削除します。
                 <Button size="sm" variant="destructive" onClick={async () => { try { await api(`/api/pages/sheets/${id}`, { method: 'DELETE' }); toast.success('削除しました'); router.push(`/pages/companies/${s.company.id}`) } catch { /* toast済み */ } }}>削除する</Button>
@@ -140,21 +140,21 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
           setCopying(false); toast.success('コピーを下書きで作りました。商品を直してから反映してください'); router.push(`/pages/sheets/${made.id}`)
         }} />
       <MoveDialog open={moving} onOpenChange={setMoving} currentCompanyId={s.company.id}
-        onMove={async (companyId) => { await act({ action: 'move', company_id: companyId }); setMoving(false); toast.success('別の企業に移しました') }} />
+        onMove={async (companyId) => { await act({ action: 'move', company_id: companyId }); setMoving(false); toast.success('別のページグループに移しました') }} />
 
       {/* 商品と価格 */}
       <section className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-semibold">商品（{active.length}）</h2>
           <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            ここでは商品を追加・外します。料金は価格表で決めます（単価は1個あたり・税抜）。
-            <Link href={pricesHref} className="inline-flex items-center gap-1 rounded-md border bg-background px-2.5 py-1 font-medium text-foreground hover:bg-muted">価格表で料金を直す<ChevronRight className="h-3 w-3" /></Link>
+            ここでは商品を追加・外します。料金は価格グループで決めます（単価は1個あたり・税抜）。
+            <Link href={pricesHref} className="inline-flex items-center gap-1 rounded-md border bg-background px-2.5 py-1 font-medium text-foreground hover:bg-muted">価格グループで料金を直す<ChevronRight className="h-3 w-3" /></Link>
           </p>
         </div>
         {noPrice > 0 && (
           <p className="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
             <AlertTriangle className="h-4 w-4" />料金が入っていない商品が{noPrice}件あります。
-            <Link href={pricesHref} className="font-medium underline">価格表で料金を入れる</Link>
+            <Link href={pricesHref} className="font-medium underline">価格グループで料金を入れる</Link>
           </p>
         )}
         {oldImages > 0 && (
@@ -204,7 +204,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
       {/* 見せる会員 */}
       <section className="space-y-2">
         <h2 className="font-semibold">見せる会員{s.stores.length > 1 && `（${visible.size} / ${s.stores.length}）`}</h2>
-        {s.stores.length === 0 && <p className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">会員がまだいません。<Link href={`/pages/companies/${s.company.id}`} className="text-primary hover:underline">グループの画面</Link>で会員を追加してください。</p>}
+        {s.stores.length === 0 && <p className="rounded-lg border bg-background p-3 text-sm text-muted-foreground">会員がまだいません。<Link href={`/pages/companies/${s.company.id}`} className="text-primary hover:underline">ページグループの画面</Link>で会員を追加してください。</p>}
         {s.stores.length === 1 && (() => {
           const st = s.stores[0]
           const pl = s.price_lists.find((p) => p.id === st.price_list_id) ?? def
@@ -222,7 +222,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
         })()}
         {s.stores.length > 1 && (
         <>
-        <p className="text-xs text-muted-foreground">このページを見せる会員にチェックを入れます。料金は会員ごとの価格表で決まります（名前の右に出ています）。</p>
+        <p className="text-xs text-muted-foreground">このページを見せる会員にチェックを入れます。料金は会員ごとの価格グループで決まります（名前の右に出ています）。</p>
         <div className="flex flex-wrap gap-2 rounded-lg border bg-background p-3">
           {s.stores.map((st) => {
             const pl = s.price_lists.find((p) => p.id === st.price_list_id) ?? def
@@ -241,13 +241,13 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
 
       {/* 確定（未反映の変更があるときだけ） */}
       {!plan && s.status === 'applied' && !result && (
-        <p className="rounded-lg border bg-background p-4 text-sm text-muted-foreground">Bカートに出ている内容と同じです。商品を追加するか、価格表で料金を変えると、ここに「確定する」が出ます。</p>
+        <p className="rounded-lg border bg-background p-4 text-sm text-muted-foreground">Bカートに出ている内容と同じです。商品を追加するか、価格グループで料金を変えると、ここに「確定する」が出ます。</p>
       )}
       {!plan && s.status !== 'applied' && (
         <section className="flex flex-wrap items-center gap-3 rounded-lg border-2 border-primary/30 bg-background p-4">
           <Button size="lg" onClick={confirm} disabled={checking || active.length === 0 || noPrice > 0}>{checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}確定する</Button>
           <p className="text-sm text-muted-foreground">
-            {active.length === 0 ? '先に商品を追加してください。' : noPrice > 0 ? `料金が入っていない商品が${noPrice}件あります。先に価格表で料金を入れてください。` : '商品を入れ終わったら押します。まだBカートには出ません（次に内容を確かめてから反映します）。'}
+            {active.length === 0 ? '先に商品を追加してください。' : noPrice > 0 ? `料金が入っていない商品が${noPrice}件あります。先に価格グループで料金を入れてください。` : '商品を入れ終わったら押します。まだBカートには出ません（次に内容を確かめてから反映します）。'}
           </p>
           {s.status === 'changed' && (
             <div className="ml-auto flex flex-wrap items-center gap-2 text-sm">
@@ -281,7 +281,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
                 <summary className="cursor-pointer text-muted-foreground">店舗ごとに見える単価</summary>
                 <div className="mt-2 overflow-x-auto">
                   <table className="text-xs">
-                    <thead><tr className="text-left text-muted-foreground"><th className="px-2 py-1">店舗</th><th className="px-2 py-1">価格表</th>{active.map((l) => <th key={l.id} className="max-w-[160px] truncate px-2 py-1">{l.name}</th>)}</tr></thead>
+                    <thead><tr className="text-left text-muted-foreground"><th className="px-2 py-1">店舗</th><th className="px-2 py-1">価格グループ</th>{active.map((l) => <th key={l.id} className="max-w-[160px] truncate px-2 py-1">{l.name}</th>)}</tr></thead>
                     <tbody>
                       {plan.store_prices.map((sp) => (
                         <tr key={sp.customer_id} className="border-t">
@@ -475,11 +475,11 @@ function MoveDialog({ open, onOpenChange, currentCompanyId, onMove }: { open: bo
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>別の企業に移す</DialogTitle>
-          <DialogDescription>取り込みで企業のまとめ方が違っていたときに使います。見せる店舗は移す先の企業にも追加します。元の企業に注文表が無くなると、その企業は消えます。</DialogDescription>
+          <DialogTitle>別のページグループに移す</DialogTitle>
+          <DialogDescription>取り込みでページグループのまとめ方が違っていたときに使います。見せる店舗は移す先のページグループにも追加します。元のページグループに専用ページが無くなると、そのページグループは消えます。</DialogDescription>
         </DialogHeader>
         <div className="flex gap-2">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search()} placeholder="移す先の企業名・ページ名・店舗名" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search()} placeholder="移す先のページグループ名・ページ名・店舗名" />
           <Button variant="outline" onClick={search}><Search className="h-4 w-4" /></Button>
         </div>
         <div className="max-h-72 overflow-y-auto">

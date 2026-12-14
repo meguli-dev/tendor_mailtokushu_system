@@ -22,7 +22,7 @@ export function StatusBadge({ status }: { status: SheetStatus }) {
 }
 
 export const PAGE_STEPS = ['商品を追加', '確定', 'Bカートに反映']
-export const PRICE_STEPS = ['価格表を追加', '料金を入力', '会員に割り当て', '専用ページに反映']
+export const PRICE_STEPS = ['価格グループを追加', '料金を入力', '会員に割り当て', '専用ページに反映']
 export function Steps({ current, steps = PAGE_STEPS }: { current: number; steps?: string[] }) {
   return (
     <ol className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -57,7 +57,7 @@ export function useMe() {
   return me
 }
 
-/** 注文表（既存の専用ページ）の修正画面へのURL。from を付けると、修正画面の上部に戻り先が出る */
+/** 専用ページ（既存の専用ページ）の修正画面へのURL。from を付けると、修正画面の上部に戻り先が出る */
 export function sheetHref(id: number, from?: { href: string; label: string }) {
   if (!from) return `/pages/sheets/${id}`
   return `/pages/sheets/${id}?from=${encodeURIComponent(from.href)}&fromLabel=${encodeURIComponent(from.label)}`

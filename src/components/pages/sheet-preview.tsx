@@ -62,7 +62,7 @@ export function SheetPreview({ sheet, open, onOpenChange }: { sheet: SheetDetail
             )
           })}
         </div>
-        {viewer && <p className="text-xs text-muted-foreground">価格表：{list.name}</p>}
+        {viewer && <p className="text-xs text-muted-foreground">価格グループ：{list.name}</p>}
       </DialogContent>
     </Dialog>
   )

@@ -1,9 +1,9 @@
-// 専用ページ（Bカートの企業別注文表）の定数。クライアントからも読むためサーバー専用の物は置かない
+// 専用ページ（Bカートのお客様別の専用ページ）の定数。クライアントからも読むためサーバー専用の物は置かない
 
-/** 注文表の種類 → Bカートのカテゴリ */
+/** 専用ページの種類 → Bカートのカテゴリ */
 export const SHEET_KINDS = {
   page: { label: '専用ページ', categoryId: 262, note: '通常の商品もあわせて買える' },
-  order_page: { label: '専用発注ページ', categoryId: 1326, note: 'この企業の商品だけを見せる' },
+  order_page: { label: '専用発注ページ', categoryId: 1326, note: 'このページグループの商品だけを見せる' },
 } as const
 export type SheetKind = keyof typeof SHEET_KINDS
 export const DEDICATED_CATEGORY_IDS: number[] = [262, 1326]

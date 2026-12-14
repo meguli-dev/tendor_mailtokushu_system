@@ -48,14 +48,14 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
         {c.note && <p className="text-sm text-muted-foreground">{c.note}</p>}
       </div>
 
-      {/* 注文表 */}
+      {/* 専用ページ */}
       <section className="space-y-2">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold">注文表（Bカートの専用ページ）</h2>
-          <Button size="sm" onClick={() => setNewSheet(true)} disabled={!c.stores.length}><Plus className="h-3.5 w-3.5" />注文表を作る</Button>
+          <h2 className="font-semibold">専用ページ（Bカートの専用ページ）</h2>
+          <Button size="sm" onClick={() => setNewSheet(true)} disabled={!c.stores.length}><Plus className="h-3.5 w-3.5" />専用ページを作る</Button>
         </div>
         <div className="rounded-lg border bg-background">
-          {c.sheets.length === 0 && <p className="p-4 text-sm text-muted-foreground">{c.stores.length ? 'まだありません。「注文表を作る」から始めてください。' : '先に下の「店舗」を追加してください。'}</p>}
+          {c.sheets.length === 0 && <p className="p-4 text-sm text-muted-foreground">{c.stores.length ? 'まだありません。「専用ページを作る」から始めてください。' : '先に下の「店舗」を追加してください。'}</p>}
           {c.sheets.map((s) => (
             <Link key={s.id} href={`/pages/sheets/${s.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-3 last:border-b-0 hover:bg-muted/40">
               <div className="min-w-[200px] flex-1">
@@ -83,7 +83,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
         <div className="overflow-x-auto rounded-lg border bg-background">
           <table className="w-full text-sm">
             <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-              <tr><th className="px-3 py-2">会員</th><th className="px-3 py-2">会員ID</th><th className="px-3 py-2">区分</th><th className="px-3 py-2">価格表</th><th className="w-10" /></tr>
+              <tr><th className="px-3 py-2">会員</th><th className="px-3 py-2">会員ID</th><th className="px-3 py-2">区分</th><th className="px-3 py-2">価格グループ</th><th className="w-10" /></tr>
             </thead>
             <tbody>
               {c.stores.map((s) => (
@@ -102,7 +102,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
                   </td>
                   <td className="px-3 py-2 text-muted-foreground">{(c.price_lists.find((p) => p.id === s.price_list_id) ?? c.price_lists.find((p) => p.is_default))?.name}</td>
                   <td className="px-2 py-2">
-                    <Button variant="ghost" size="sm" title="このグループから外す" onClick={() => act({ action: 'remove_store', customer_id: s.customer_id }, '店舗を外しました')}><X className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="sm" title="このページグループから外す" onClick={() => act({ action: 'remove_store', customer_id: s.customer_id }, '店舗を外しました')}><X className="h-4 w-4" /></Button>
                   </td>
                 </tr>
               ))}
@@ -114,15 +114,15 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
 
       <RelatedStores groupId={c.id} shownKey={c.stores.map((x) => x.customer_id).join(',')} onAdd={(cid) => act({ action: 'add_stores', customer_ids: [cid] }, '会員を追加しました')} />
 
-      {/* 価格表 */}
+      {/* 価格グループ */}
       <section className="space-y-2">
-        <h2 className="font-semibold">価格表</h2>
+        <h2 className="font-semibold">価格グループ</h2>
         <Link href={`/pages/companies/${c.id}/prices`} className="flex flex-wrap items-center gap-3 rounded-lg border bg-background px-4 py-3 hover:bg-muted/40">
           <div className="min-w-[200px] flex-1">
             <div className="font-medium">{c.price_lists.map((p) => p.name).join('・')}</div>
-            <div className="text-xs text-muted-foreground">料金はここで決めます。会員によって料金を変えるときも、ここで価格表を追加して割り当てます。</div>
+            <div className="text-xs text-muted-foreground">料金はここで決めます。会員によって料金を変えるときも、ここで価格グループを追加して割り当てます。</div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-md border bg-background px-2.5 py-1 text-xs font-medium">価格表を開く<ChevronRight className="h-3 w-3" /></span>
+          <span className="inline-flex items-center gap-1 rounded-md border bg-background px-2.5 py-1 text-xs font-medium">価格グループを開く<ChevronRight className="h-3 w-3" /></span>
         </Link>
       </section>
 
@@ -145,11 +145,11 @@ function AddStoresDialog({ open, onOpenChange, exclude, groupId, onAdd, onAddOne
   return (
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) { setSel([]); setOthers(false) } }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader><DialogTitle>会員を追加</DialogTitle><DialogDescription>この専用ページの会社の会員から選びます。「追加」を押すと、すぐ追加されます。</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>会員を追加</DialogTitle><DialogDescription>この専用ページの企業の会員から選びます。「追加」を押すと、すぐ追加されます。</DialogDescription></DialogHeader>
         {open && <RelatedStores groupId={groupId} shownKey={exclude.join(',')} onAdd={onAddOne} heading={false} />}
         <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
           <input type="checkbox" checked={others} onChange={(e) => setOthers(e.target.checked)} />
-          ほかの会社の会員も探す（本部と加盟店で会社が分かれているときなど）
+          ほかの企業の会員も探す（本部と加盟店で企業が分かれているときなど）
         </label>
         {others && <CustomerPicker selected={sel} onChange={setSel} exclude={exclude} />}
         <DialogFooter>
@@ -179,7 +179,7 @@ function NewSheetDialog({ open, onOpenChange, company, onCreated }: { open: bool
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>注文表を作る</DialogTitle>
+          <DialogTitle>専用ページを作る</DialogTitle>
           <DialogDescription>下書きで作ります。Bカートにはまだ出ません。見せる店舗は最初は全店舗で、あとから変えられます。</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -219,7 +219,7 @@ function StoreViewDialog({ companyId, customerId, onClose }: { companyId: number
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{v ? storeLabel(v.store) : '読み込み中'}</DialogTitle>
-          <DialogDescription>{v ? `会員 ${v.store.customer_id}・価格表「${v.store.price_list}」・見えているページ ${v.sheets.length}` : ''}</DialogDescription>
+          <DialogDescription>{v ? `会員 ${v.store.customer_id}・価格グループ「${v.store.price_list}」・見えているページ ${v.sheets.length}` : ''}</DialogDescription>
         </DialogHeader>
         {!v && <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>}
         {v && v.sheets.length === 0 && <p className="text-sm text-muted-foreground">この店舗に見せているページはありません。</p>}
@@ -249,7 +249,7 @@ function StoreViewDialog({ companyId, customerId, onClose }: { companyId: number
           </div>
         ))}
         {v && v.other_sheets.length > 0 && (
-          <p className="text-xs text-muted-foreground">この企業のほかのページ（この店舗には見せていない）: {v.other_sheets.map((o) => o.name).join('、')}</p>
+          <p className="text-xs text-muted-foreground">このページグループのほかのページ（この店舗には見せていない）: {v.other_sheets.map((o) => o.name).join('、')}</p>
         )}
       </DialogContent>
     </Dialog>

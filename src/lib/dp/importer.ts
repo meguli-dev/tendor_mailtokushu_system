@@ -3,15 +3,15 @@
  *
  *   importExisting : まだ中間DBに無い専用ページ（カテゴリ 262/1326）をまとめて取り込む。Bカートには書き込まない
  *                    元データは検索用の写し（dp_bcart_sets）。先に「Bカートから取り込む」で写しを新しくしておく
- *   refreshSheet   : 1つの注文表を「Bカートの今の内容」で上書きする（管理画面で直接直されたとき用）。Bカートを直接読む
+ *   refreshSheet   : 1つの専用ページを「Bカートの今の内容」で上書きする（管理画面で直接直されたとき用）。Bカートを直接読む
  *
  * 取り込みの決まり
- *   - ページ1件 = 注文表1件。セット = 行（非表示のセットは「外した行」）
- *   - 企業は、ページ名から「様」「（卸価格）」などのかっこ書きを除いた名前でまとめる（つじ田 様 / つじ田 様（卸価格）→ つじ田）
- *     まとめ方が違うときは画面の「別の企業に移す」で直す
+ *   - ページ1件 = 専用ページ1件。セット = 行（非表示のセットは「外した行」）
+ *   - ページグループは、ページ名から「様」「（卸価格）」などのかっこ書きを除いた名前でまとめる（つじ田 様 / つじ田 様（卸価格）→ つじ田）
+ *     まとめ方が違うときは画面の「別のページグループに移す」で直す
  *   - 店舗 = ページの表示先の会員から、社内の会員（DP_INTERNAL_CUSTOMER_IDS 既定 10000,10001 + DP_STAFF_CUSTOMER_IDS 既定 10020,10269）を除いたもの
  *     除いた会員は店舗にしないが、反映のときはBカートの表示先に残す
- *   - 単価 → 標準の価格表。会員特別価格（この企業の店舗分）→ 店舗ごとの価格表「特別価格（会員ID）」
+ *   - 単価 → 標準の価格グループ。会員特別価格（このページグループの店舗分）→ 店舗ごとの価格グループ「特別価格（会員ID）」
  *   - 取り込んだ直後は「反映済み」（Bカートと同じ）
  */
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -31,7 +31,7 @@ export function nonStoreIds(): Set<number> {
   ])
 }
 
-/** ページ名 → 企業をまとめるキーと表示名 */
+/** ページ名 → ページグループをまとめるキーと表示名 */
 export function companyKeyOf(pageName: string): { key: string; name: string } {
   const base = pageName.normalize('NFKC')
     .replace(/[(（【\[].*?[)）】\]]/g, ' ')   // かっこ書き（卸価格・旧価格など）
@@ -53,7 +53,7 @@ async function ensureCompany(key: string, name: string, ctx: DpCtx): Promise<num
   const { data: found } = await db().from('dp_companies').select('id').eq('import_key', key).limit(1)
   if (found?.[0]) return found[0].id
   const { data, error } = await db().from('dp_companies').insert({ name, import_key: key, created_by: ctx.memberId }).select('id').single()
-  if (error || !data) throw new DpError(`企業の作成に失敗しました: ${error?.message}`, 500)
+  if (error || !data) throw new DpError(`ページグループの作成に失敗しました: ${error?.message}`, 500)
   await db().from('dp_price_lists').insert({ company_id: data.id, name: '標準', is_default: true })
   return data.id
 }
@@ -62,7 +62,7 @@ async function priceLists(companyId: number) {
   return ((await db().from('dp_price_lists').select('id, name, is_default').eq('company_id', companyId)).data ?? []) as Array<{ id: number; name: string; is_default: boolean }>
 }
 
-/** 店舗ごとの特別価格用の価格表（無ければ作って店舗に付ける）。店舗に別の価格表が付いていればそれを使う */
+/** 店舗ごとの特別価格用の価格グループ（無ければ作って店舗に付ける）。店舗に別の価格グループが付いていればそれを使う */
 async function specialListFor(companyId: number, customerId: number): Promise<number> {
   const { data: st } = await db().from('dp_company_stores').select('price_list_id').eq('company_id', companyId).eq('customer_id', customerId).maybeSingle()
   if (st?.price_list_id) return st.price_list_id
@@ -82,7 +82,7 @@ async function writePage(sheetId: number, companyId: number, page: PageLike, set
   const skip = nonStoreIds()
   const stores = [...new Set(idList(page.visible_customer_id))].filter((c) => !skip.has(c))   // 表示先に同じ会員が2回入っていることがある
 
-  // 店舗（企業）と見せる店舗（注文表）
+  // 店舗（ページグループ）と見せる店舗（専用ページ）
   if (stores.length) {
     const { error } = await db().from('dp_company_stores').upsert(stores.map((c) => ({ company_id: companyId, customer_id: c, role: 'store' })), { onConflict: 'company_id,customer_id', ignoreDuplicates: true })
     if (error) throw new DpError(`店舗の取り込みに失敗しました: ${error.message}`, 500)
@@ -126,7 +126,7 @@ async function writePage(sheetId: number, companyId: number, page: PageLike, set
     if (error || !data) throw new DpError(`行の取り込みに失敗しました: ${error?.message}`, 500)
     data.forEach((r) => lineOf.set(r.bcart_set_id, r.id))
   }
-  // 価格: 標準 = 単価。この企業の店舗の特別価格 → その店舗の価格表。それ以外の価格は消す（Bカートに無いので）
+  // 価格: 標準 = 単価。このページグループの店舗の特別価格 → その店舗の価格グループ。それ以外の価格は消す（Bカートに無いので）
   const lineIds = [...lineOf.values()]
   if (lineIds.length) await db().from('dp_prices').delete().in('line_id', lineIds)
   const rows: Array<{ line_id: number; price_list_id: number; unit_price: number }> = []
@@ -197,10 +197,10 @@ export async function importExisting(ctx: DpCtx, opts: { productIds?: number[]; 
   return result
 }
 
-/** 注文表を「Bカートの今の内容」で上書きする。中間DBの未反映の変更は消える */
+/** 専用ページを「Bカートの今の内容」で上書きする。中間DBの未反映の変更は消える */
 export async function refreshSheet(sheetId: number, ctx: DpCtx) {
   const sheet = await getSheet(sheetId)
-  if (!sheet.bcart_product_id) throw new DpError('まだBカートに反映していない注文表です')
+  if (!sheet.bcart_product_id) throw new DpError('まだBカートに反映していない専用ページです')
   const [p, sets] = await Promise.all([getProduct(sheet.bcart_product_id), getSetsOfProduct(sheet.bcart_product_id)])
   if (p.category_id != null && !DEDICATED_CATEGORY_IDS.includes(p.category_id)) throw new DpError(`Bカートの商品 ${p.id} は専用ページのカテゴリではありません`)
   await writePage(sheetId, sheet.company_id, { id: p.id, name: p.name, category_id: p.category_id, flag: p.flag, visible_customer_id: p.visible_customer_id },

@@ -1,9 +1,9 @@
 /**
- * 専用ページ（企業別注文表）のロジック。画面API・MCP・GPT Actions から共通で呼ぶ
+ * 専用ページ（お客様別の専用ページ）のロジック。画面API・MCP・GPT Actions から共通で呼ぶ
  *
- *   企業 ┬ 店舗（Bカート会員）… どの価格表を使うか（null = 標準）
- *        ├ 価格表（標準は必ず1つ）
- *        └ 注文表 ┬ 行（= Bカートのセット）── 価格（価格表ごと）
+ *   ページグループ ┬ 店舗（Bカート会員）… どの価格グループを使うか（null = 標準）
+ *        ├ 価格グループ（標準は必ず1つ）
+ *        └ 専用ページ ┬ 行（= Bカートのセット）── 価格（価格グループごと）
  *                 └ 見せる店舗
  *
  * ここはBカートに書き込まない。書き込みは apply.ts だけ
@@ -61,7 +61,7 @@ export async function searchCustomers(q: string, limit = 30): Promise<CustomerHi
 async function attachCompanies<T extends { id: number }>(rows: T[]): Promise<Array<T & { companies: Array<{ id: number; name: string }> }>> {
   if (!rows.length) return []
   const links = must(await db().from('dp_company_stores').select('customer_id, dp_companies(id, name)')
-    .in('customer_id', rows.map((r) => r.id)), '企業の取得') as unknown as Array<{ customer_id: number; dp_companies: { id: number; name: string } }>
+    .in('customer_id', rows.map((r) => r.id)), 'ページグループの取得') as unknown as Array<{ customer_id: number; dp_companies: { id: number; name: string } }>
   return rows.map((r) => ({ ...r, companies: links.filter((l) => l.customer_id === r.id).map((l) => l.dp_companies) }))
 }
 
@@ -94,9 +94,9 @@ export async function syncStatus() {
 }
 
 // =============================================================
-// 企業・店舗・価格表
+// ページグループ・店舗・価格グループ
 // =============================================================
-/** 企業一覧。q は企業名・ページ名・店舗名（Bカート会員）・会員IDのどれでも引ける */
+/** ページグループ一覧。q はページグループ名・ページ名・店舗名（Bカート会員）・会員IDのどれでも引ける */
 export async function listCompanies(q?: string) {
   let query = db().from('dp_companies')
     .select('id, name, note, updated_at, dp_company_stores(count), dp_sheets(id, name, kind, bcart_product_id, last_applied_at, updated_at, hidden)')
@@ -106,7 +106,7 @@ export async function listCompanies(q?: string) {
     if (!ids.length) return []
     query = query.in('id', ids.slice(0, 500))
   }
-  const rows = must(await query, '企業一覧') as unknown as Array<{
+  const rows = must(await query, 'ページグループ一覧') as unknown as Array<{
     id: number; name: string; note: string | null; updated_at: string
     dp_company_stores: Array<{ count: number }>; dp_sheets: Array<SheetHead>
   }>
@@ -123,7 +123,7 @@ async function companyIdsMatching(q: string): Promise<number[]> {
   const words = searchWords(q)
   if (!words.length) return []
   const ids = new Set<number>()
-  // 企業名
+  // ページグループ名
   let cq = db().from('dp_companies').select('id')
   for (const w of words) cq = cq.ilike('name', `%${likeEsc(w)}%`)
   ;((await cq.limit(500)).data ?? []).forEach((r) => ids.add(r.id))
@@ -146,8 +146,8 @@ export function sheetStatus(s: Pick<SheetHead, 'bcart_product_id' | 'last_applie
 
 export async function createCompany(input: { name: string; note?: string | null; customer_ids?: number[]; hq_customer_ids?: number[] }, ctx: DpCtx) {
   const c = must(await db().from('dp_companies').insert({ name: input.name.trim(), note: input.note ?? null, created_by: ctx.memberId })
-    .select('id').single(), '企業の作成') as { id: number }
-  must(await db().from('dp_price_lists').insert({ company_id: c.id, name: '標準', is_default: true }).select('id').single(), '標準価格表の作成')
+    .select('id').single(), 'ページグループの作成') as { id: number }
+  must(await db().from('dp_price_lists').insert({ company_id: c.id, name: '標準', is_default: true }).select('id').single(), '標準価格グループの作成')
   const ids = [...new Set([...(input.customer_ids ?? []), ...(input.hq_customer_ids ?? [])])]
   if (ids.length) await addStores(c.id, ids, ctx, { hqIds: input.hq_customer_ids })
   await logEvent(ctx, 'company.create', { company_id: c.id }, { name: input.name, customer_ids: ids })
@@ -155,13 +155,13 @@ export async function createCompany(input: { name: string; note?: string | null;
 }
 
 export async function updateCompany(id: number, patch: { name?: string; note?: string | null }, ctx: DpCtx) {
-  must(await db().from('dp_companies').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).select('id').single(), '企業の更新')
+  must(await db().from('dp_companies').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).select('id').single(), 'ページグループの更新')
   await logEvent(ctx, 'company.update', { company_id: id }, patch)
   return getCompany(id)
 }
 
 export async function getCompany(id: number) {
-  const company = must(await db().from('dp_companies').select('id, name, note, created_at, updated_at').eq('id', id).maybeSingle(), '企業') as {
+  const company = must(await db().from('dp_companies').select('id, name, note, created_at, updated_at').eq('id', id).maybeSingle(), 'ページグループ') as {
     id: number; name: string; note: string | null; created_at: string; updated_at: string
   }
   const [lists, stores, sheets] = await Promise.all([
@@ -173,9 +173,9 @@ export async function getCompany(id: number) {
   const customers = await customerInfo(storeRows.map((s) => s.customer_id))
   return {
     ...company,
-    price_lists: must(lists, '価格表') as PriceList[],
+    price_lists: must(lists, '価格グループ') as PriceList[],
     stores: storeRows.map((s) => ({ ...s, ...(customers.get(s.customer_id) ?? { comp_name: `（Bカート未取り込み #${s.customer_id}）`, department: null, pref: null }) })),
-    sheets: (must(sheets, '注文表') as unknown as Array<SheetHead & { dp_sheet_lines: Array<{ count: number }>; dp_sheet_stores: Array<{ count: number }> }>)
+    sheets: (must(sheets, '専用ページ') as unknown as Array<SheetHead & { dp_sheet_lines: Array<{ count: number }>; dp_sheet_stores: Array<{ count: number }> }>)
       .map((s) => ({ id: s.id, name: s.name, kind: s.kind, bcart_product_id: s.bcart_product_id, last_applied_at: s.last_applied_at, updated_at: s.updated_at, hidden: s.hidden,
         status: sheetStatus(s), line_count: s.dp_sheet_lines[0]?.count ?? 0, store_count: s.dp_sheet_stores[0]?.count ?? 0 })),
   }
@@ -227,7 +227,7 @@ export async function updateStore(companyId: number, customerId: number, patch: 
   }
   for (const k of Object.keys(patch) as Array<keyof typeof patch>) if (patch[k] === undefined) delete patch[k]
   must(await db().from('dp_company_stores').update(patch).eq('company_id', companyId).eq('customer_id', customerId).select('customer_id').maybeSingle(), '店舗の更新')
-  // 価格表の付け替えはBカートの特別価格に影響する → この企業の注文表を「変更あり」にする
+  // 価格グループの付け替えはBカートの特別価格に影響する → このページグループの専用ページを「変更あり」にする
   const { data: sheets } = await db().from('dp_sheets').select('id').eq('company_id', companyId)
   for (const s of sheets ?? []) await touchSheet(s.id)
   await logEvent(ctx, 'store.update', { company_id: companyId }, { customer_id: customerId, ...patch })
@@ -246,27 +246,27 @@ export async function removeStore(companyId: number, customerId: number, ctx: Dp
 
 async function assertPriceList(companyId: number, priceListId: number) {
   const { data } = await db().from('dp_price_lists').select('id').eq('id', priceListId).eq('company_id', companyId).maybeSingle()
-  if (!data) throw new DpError('この企業の価格表ではありません')
+  if (!data) throw new DpError('このページグループの価格グループではありません')
 }
 
 export async function createPriceList(companyId: number, name: string, ctx: DpCtx) {
   const { data: last } = await db().from('dp_price_lists').select('sort').eq('company_id', companyId).order('sort', { ascending: false }).limit(1)
   const res = await db().from('dp_price_lists').insert({ company_id: companyId, name: name.trim(), sort: (last?.[0]?.sort ?? 0) + 1 }).select('id, name, is_default, sort').single()
-  if (res.error?.code === '23505') throw new DpError(`価格表「${name}」はすでにあります`)
-  const pl = must(res, '価格表の作成') as PriceList
+  if (res.error?.code === '23505') throw new DpError(`価格グループ「${name}」はすでにあります`)
+  const pl = must(res, '価格グループの作成') as PriceList
   await logEvent(ctx, 'price_list.create', { company_id: companyId }, { name })
   return pl
 }
 
 export async function renamePriceList(companyId: number, priceListId: number, name: string, ctx: DpCtx) {
   await assertPriceList(companyId, priceListId)
-  must(await db().from('dp_price_lists').update({ name: name.trim() }).eq('id', priceListId).select('id').single(), '価格表の名前変更')
+  must(await db().from('dp_price_lists').update({ name: name.trim() }).eq('id', priceListId).select('id').single(), '価格グループの名前変更')
   await logEvent(ctx, 'price_list.rename', { company_id: companyId }, { price_list_id: priceListId, name })
 }
 
 export async function deletePriceList(companyId: number, priceListId: number, ctx: DpCtx) {
-  const pl = must(await db().from('dp_price_lists').select('id, name, is_default').eq('id', priceListId).eq('company_id', companyId).maybeSingle(), '価格表') as PriceList
-  if (pl.is_default) throw new DpError('標準の価格表は削除できません')
+  const pl = must(await db().from('dp_price_lists').select('id, name, is_default').eq('id', priceListId).eq('company_id', companyId).maybeSingle(), '価格グループ') as PriceList
+  if (pl.is_default) throw new DpError('標準の価格グループは削除できません')
   await db().from('dp_price_lists').delete().eq('id', priceListId)   // 店舗は標準に戻る（on delete set null）
   const { data: sheets } = await db().from('dp_sheets').select('id').eq('company_id', companyId)
   for (const s of sheets ?? []) await touchSheet(s.id)
@@ -274,17 +274,17 @@ export async function deletePriceList(companyId: number, priceListId: number, ct
 }
 
 // =============================================================
-// 注文表
+// 専用ページ
 // =============================================================
 export async function createSheet(companyId: number, input: { name?: string; kind?: SheetKind; customer_ids?: number[] }, ctx: DpCtx) {
   const company = await getCompany(companyId)
   const storeIds = new Set(company.stores.map((s) => s.customer_id))
   const ids = input.customer_ids?.length ? input.customer_ids : [...storeIds]
   const outside = ids.filter((i) => !storeIds.has(i))
-  if (outside.length) throw new DpError(`この企業の店舗ではない会員があります: ${outside.join(', ')}。先に店舗として追加してください`)
+  if (outside.length) throw new DpError(`このページグループの店舗ではない会員があります: ${outside.join(', ')}。先に店舗として追加してください`)
   const sheet = must(await db().from('dp_sheets').insert({
     company_id: companyId, name: (input.name?.trim() || `${company.name}　様`), kind: input.kind ?? 'page', created_by: ctx.memberId,
-  }).select('id').single(), '注文表の作成') as { id: number }
+  }).select('id').single(), '専用ページの作成') as { id: number }
   if (ids.length) await db().from('dp_sheet_stores').insert(ids.map((i) => ({ sheet_id: sheet.id, customer_id: i })))
   await logEvent(ctx, 'sheet.create', { company_id: companyId, sheet_id: sheet.id }, { name: input.name, kind: input.kind, customer_ids: ids })
   return getSheet(sheet.id)
@@ -299,7 +299,7 @@ export interface SheetLine {
 }
 
 export async function getSheet(id: number) {
-  const sheet = must(await db().from('dp_sheets').select('id, company_id, name, kind, bcart_product_id, last_applied_at, created_at, updated_at, hidden, imported_at').eq('id', id).maybeSingle(), '注文表') as
+  const sheet = must(await db().from('dp_sheets').select('id, company_id, name, kind, bcart_product_id, last_applied_at, created_at, updated_at, hidden, imported_at').eq('id', id).maybeSingle(), '専用ページ') as
     SheetHead & { company_id: number; created_at: string; imported_at: string | null }
   const [company, lines, stores, events] = await Promise.all([
     getCompany(sheet.company_id),
@@ -314,7 +314,7 @@ export async function getSheet(id: number) {
     status: sheetStatus(sheet),
     company: { id: company.id, name: company.name },
     price_lists: company.price_lists,
-    stores: company.stores,                                   // 企業の全店舗（どの価格表か付き）
+    stores: company.stores,                                   // ページグループの全店舗（どの価格グループか付き）
     visible_customer_ids: (must(stores, '表示店舗') as Array<{ customer_id: number }>).map((s) => s.customer_id),
     lines: lineRows.map(({ dp_prices, ...l }) => ({
       ...l, shipping_size: Number(l.shipping_size),
@@ -330,12 +330,12 @@ export async function updateSheet(id: number, patch: { name?: string; kind?: She
   const sheet = await getSheet(id)
   if (patch.kind && patch.kind !== sheet.kind && sheet.bcart_product_id) {
     // カテゴリはBカート側でも変えられるが、運用上の混乱を避けて明示的に止める
-    throw new DpError('反映済みの注文表は種類（専用ページ/専用発注ページ）を変えられません')
+    throw new DpError('反映済みの専用ページは種類（専用ページ/専用発注ページ）を変えられません')
   }
   if (patch.customer_ids) {
     const storeIds = new Set(sheet.stores.map((s) => s.customer_id))
     const outside = patch.customer_ids.filter((i) => !storeIds.has(i))
-    if (outside.length) throw new DpError(`この企業の店舗ではない会員があります: ${outside.join(', ')}`)
+    if (outside.length) throw new DpError(`このページグループの店舗ではない会員があります: ${outside.join(', ')}`)
     await db().from('dp_sheet_stores').delete().eq('sheet_id', id)
     if (patch.customer_ids.length) await db().from('dp_sheet_stores').insert([...new Set(patch.customer_ids)].map((c) => ({ sheet_id: id, customer_id: c })))
   }
@@ -347,15 +347,15 @@ export async function updateSheet(id: number, patch: { name?: string; kind?: She
   return getSheet(id)
 }
 
-/** 価格の指定: 価格表ID or 価格表名 → 単価 */
+/** 価格の指定: 価格グループID or 価格グループ名 → 単価 */
 export type PriceInput = Record<string, number | null>
 
 async function resolvePriceLists(companyId: number, input: PriceInput | undefined): Promise<Array<[number, number | null]>> {
   if (!input || !Object.keys(input).length) return []
-  const lists = must(await db().from('dp_price_lists').select('id, name, is_default').eq('company_id', companyId), '価格表') as PriceList[]
+  const lists = must(await db().from('dp_price_lists').select('id, name, is_default').eq('company_id', companyId), '価格グループ') as PriceList[]
   return Object.entries(input).map(([k, v]) => {
     const pl = lists.find((l) => String(l.id) === k) ?? lists.find((l) => l.name === k) ?? (k === 'default' || k === '標準' ? lists.find((l) => l.is_default) : undefined)
-    if (!pl) throw new DpError(`価格表「${k}」が見つかりません（${lists.map((l) => l.name).join('・')}）`)
+    if (!pl) throw new DpError(`価格グループ「${k}」が見つかりません（${lists.map((l) => l.name).join('・')}）`)
     if (v != null && (!Number.isFinite(v) || v < 0)) throw new DpError(`単価が不正です: ${v}`)
     return [pl.id, v] as [number, number | null]
   })
@@ -371,7 +371,7 @@ export interface AddLineInput {
 }
 
 export async function addLines(sheetId: number, items: AddLineInput[], ctx: DpCtx) {
-  const sheet = must(await db().from('dp_sheets').select('id, company_id').eq('id', sheetId).maybeSingle(), '注文表') as { id: number; company_id: number }
+  const sheet = must(await db().from('dp_sheets').select('id, company_id').eq('id', sheetId).maybeSingle(), '専用ページ') as { id: number; company_id: number }
   if (!items.length) return getSheet(sheetId)
   const srcIds = [...new Set(items.map((i) => i.source_set_id))]
   const src = must(await db().from('dp_bcart_sets').select('id, name, quantity, unit, maker_code, shipping_group_id, shipping_size, tax_type_id, unit_price').in('id', srcIds), '元のセット') as
@@ -389,7 +389,7 @@ export async function addLines(sheetId: number, items: AddLineInput[], ctx: DpCt
     const s = byId.get(it.source_set_id)!
     imageOf.set(it.source_set_id, (await imageCandidates({ maker_code: s.maker_code, name: s.name, source_set_id: s.id }))[0]?.path ?? null)
   }
-  const defaultList = must(await db().from('dp_price_lists').select('id').eq('company_id', sheet.company_id).eq('is_default', true).maybeSingle(), '標準価格表') as { id: number }
+  const defaultList = must(await db().from('dp_price_lists').select('id').eq('company_id', sheet.company_id).eq('is_default', true).maybeSingle(), '標準価格グループ') as { id: number }
 
   for (const it of items) {
     const s = byId.get(it.source_set_id)!
@@ -402,7 +402,7 @@ export async function addLines(sheetId: number, items: AddLineInput[], ctx: DpCt
       description: imageOf.get(s.id) ? withImage('', imageOf.get(s.id)!) : null,
     }).select('id').single(), '行の追加') as { id: number }
     const prices = await resolvePriceLists(sheet.company_id, it.prices)
-    // 料金は価格表で持つ。同じグループで同じ商品に料金が入っていれば、それを引き継ぐ（無ければ標準は通常ページの単価）
+    // 料金は価格グループで持つ。同じページグループで同じ商品に料金が入っていれば、それを引き継ぐ（無ければ標準は通常ページの単価）
     const { knownPrices } = await import('./price-table')
     for (const [pl, v] of await knownPrices(sheet.company_id, { maker_code: s.maker_code, name: lineName(it.name?.trim() || s.name, freight), quantity: s.quantity ?? 1 })) {
       if (!prices.some(([x]) => x === pl)) prices.push([pl, v])
@@ -426,7 +426,7 @@ export function lineName(name: string, freight: Freight): string {
 async function lineWithSheet(lineId: number, sheetId?: number) {
   const line = must(await db().from('dp_sheet_lines').select('id, sheet_id, name, freight, bcart_set_id, description, dp_sheets(company_id)').eq('id', lineId).maybeSingle(), '行') as unknown as
     { id: number; sheet_id: number; name: string; freight: Freight; bcart_set_id: number | null; description: string | null; dp_sheets: { company_id: number } }
-  if (sheetId !== undefined && line.sheet_id !== sheetId) throw new DpError(`この注文表の行ではありません: ${lineId}`)
+  if (sheetId !== undefined && line.sheet_id !== sheetId) throw new DpError(`この専用ページの行ではありません: ${lineId}`)
   return line
 }
 
@@ -453,7 +453,7 @@ export async function updateLine(lineId: number, patch: { name?: string; quantit
 
 /** 旧ドメイン（yo-ki-navi.com）で書いた画像をパスに直す（中間DBだけ。反映でBカートに出る） */
 export async function fixOldImages(sheetId: number, ctx: DpCtx) {
-  const sheet = must(await db().from('dp_sheets').select('id, company_id').eq('id', sheetId).maybeSingle(), '注文表') as { id: number; company_id: number }
+  const sheet = must(await db().from('dp_sheets').select('id, company_id').eq('id', sheetId).maybeSingle(), '専用ページ') as { id: number; company_id: number }
   const lines = (must(await db().from('dp_sheet_lines').select('id, description').eq('sheet_id', sheetId), '行') as Array<{ id: number; description: string | null }>)
     .filter((l) => hasOldDomain(l.description))
   for (const l of lines) await db().from('dp_sheet_lines').update({ description: fixOldDomain(l.description!), updated_at: new Date().toISOString() }).eq('id', l.id)
@@ -488,14 +488,14 @@ export async function removeLine(lineId: number, ctx: DpCtx, sheetId?: number) {
 
 /** 価格を入れる。unit_price=null で消す（標準は消せない） */
 export async function setPrices(sheetId: number, entries: Array<{ line_id: number; prices: PriceInput }>, ctx: DpCtx) {
-  const sheet = must(await db().from('dp_sheets').select('id, company_id').eq('id', sheetId).maybeSingle(), '注文表') as { id: number; company_id: number }
+  const sheet = must(await db().from('dp_sheets').select('id, company_id').eq('id', sheetId).maybeSingle(), '専用ページ') as { id: number; company_id: number }
   const lineRows = ((await db().from('dp_sheet_lines').select('id, name, quantity, tax_type_id, dp_prices(price_list_id, unit_price)').eq('sheet_id', sheetId)).data ?? []) as unknown as
     Array<{ id: number; name: string; quantity: number; tax_type_id: number; dp_prices: Array<{ price_list_id: number; unit_price: number }> }>
   const lineIds = new Set(lineRows.map((l) => l.id))
   const lineInfo = new Map(lineRows.map((l) => [l.id, { name: l.name, quantity: l.quantity, tax_type_id: l.tax_type_id, prices: new Map(l.dp_prices.map((p) => [p.price_list_id, Number(p.unit_price)])) }]))
-  const defaultList = must(await db().from('dp_price_lists').select('id').eq('company_id', sheet.company_id).eq('is_default', true).maybeSingle(), '標準価格表') as { id: number }
+  const defaultList = must(await db().from('dp_price_lists').select('id').eq('company_id', sheet.company_id).eq('is_default', true).maybeSingle(), '標準価格グループ') as { id: number }
   for (const e of entries) {
-    if (!lineIds.has(e.line_id)) throw new DpError(`この注文表の行ではありません: ${e.line_id}`)
+    if (!lineIds.has(e.line_id)) throw new DpError(`この専用ページの行ではありません: ${e.line_id}`)
     const line = lineInfo.get(e.line_id)!
     for (const [pl, v] of await resolvePriceLists(sheet.company_id, e.prices)) {
       // 新しく入れる料金は、値付けの決まりに合うものだけ（前と同じ値はそのまま通す）
@@ -515,35 +515,35 @@ export async function setPrices(sheetId: number, entries: Array<{ line_id: numbe
 
 /** ページ（Bカートの商品）を非表示にする／戻す。反映で効く */
 export async function setSheetHidden(id: number, hidden: boolean, ctx: DpCtx) {
-  const sheet = must(await db().from('dp_sheets').select('id, company_id').eq('id', id).maybeSingle(), '注文表') as { id: number; company_id: number }
+  const sheet = must(await db().from('dp_sheets').select('id, company_id').eq('id', id).maybeSingle(), '専用ページ') as { id: number; company_id: number }
   await db().from('dp_sheets').update({ hidden, updated_at: new Date().toISOString() }).eq('id', id)
   await logEvent(ctx, hidden ? 'sheet.hide' : 'sheet.show', { company_id: sheet.company_id, sheet_id: id })
   return getSheet(id)
 }
 
-/** 下書き（Bカートに未反映）の注文表を消す。反映済みは消せない（非表示にする） */
+/** 下書き（Bカートに未反映）の専用ページを消す。反映済みは消せない（非表示にする） */
 export async function deleteSheet(id: number, ctx: DpCtx) {
-  const sheet = must(await db().from('dp_sheets').select('id, company_id, name, bcart_product_id').eq('id', id).maybeSingle(), '注文表') as
+  const sheet = must(await db().from('dp_sheets').select('id, company_id, name, bcart_product_id').eq('id', id).maybeSingle(), '専用ページ') as
     { id: number; company_id: number; name: string; bcart_product_id: number | null }
-  if (sheet.bcart_product_id) throw new DpError('Bカートに反映済みの注文表は削除できません。「ページを非表示」にしてください')
+  if (sheet.bcart_product_id) throw new DpError('Bカートに反映済みの専用ページは削除できません。「ページを非表示」にしてください')
   await logEvent(ctx, 'sheet.delete', { company_id: sheet.company_id }, { sheet_id: id, name: sheet.name })
   await db().from('dp_sheets').delete().eq('id', id)
   return { ok: true, company_id: sheet.company_id }
 }
 
 /**
- * 注文表をコピーして、同じ企業に下書きを作る（一部の店舗だけ商品を変えたいとき用）
- *   商品・画像・全部の価格表の単価を写す。Bカートとのひも付けは写さない（反映すると新しい商品になる）。外した行は写さない
+ * 専用ページをコピーして、同じページグループに下書きを作る（一部の店舗だけ商品を変えたいとき用）
+ *   商品・画像・全部の価格グループの単価を写す。Bカートとのひも付けは写さない（反映すると新しい商品になる）。外した行は写さない
  */
 export async function copySheet(id: number, input: { name?: string; customer_ids?: number[] }, ctx: DpCtx) {
   const src = await getSheet(id)
   const storeIds = new Set(src.stores.map((s) => s.customer_id))
   const ids = [...new Set(input.customer_ids ?? [])]
   const outside = ids.filter((i) => !storeIds.has(i))
-  if (outside.length) throw new DpError(`この企業の店舗ではない会員があります: ${outside.join(', ')}`)
+  if (outside.length) throw new DpError(`このページグループの店舗ではない会員があります: ${outside.join(', ')}`)
   const sheet = must(await db().from('dp_sheets').insert({
     company_id: src.company_id, name: input.name?.trim() || `${src.name}（コピー）`, kind: src.kind, created_by: ctx.memberId,
-  }).select('id').single(), '注文表のコピー') as { id: number }
+  }).select('id').single(), '専用ページのコピー') as { id: number }
   if (ids.length) await db().from('dp_sheet_stores').insert(ids.map((i) => ({ sheet_id: sheet.id, customer_id: i })))
   for (const l of src.lines.filter((x) => !x.removed_at)) {
     const line = must(await db().from('dp_sheet_lines').insert({
@@ -559,22 +559,22 @@ export async function copySheet(id: number, input: { name?: string; customer_ids
 }
 
 /**
- * 注文表を別の企業に移す（取り込み時の企業のまとめ方を直す用）
- *   見せる店舗は移す先の企業の店舗に追加する。価格は 標準→標準、それ以外は同じ名前の価格表（無ければ作る）に付け替える
+ * 専用ページを別のページグループに移す（取り込み時のページグループのまとめ方を直す用）
+ *   見せる店舗は移す先のページグループの店舗に追加する。価格は 標準→標準、それ以外は同じ名前の価格グループ（無ければ作る）に付け替える
  */
 export async function moveSheet(id: number, toCompanyId: number, ctx: DpCtx) {
   const sheet = await getSheet(id)
   if (sheet.company_id === toCompanyId) return sheet
-  must(await db().from('dp_companies').select('id').eq('id', toCompanyId).maybeSingle(), '移す先の企業')
+  must(await db().from('dp_companies').select('id').eq('id', toCompanyId).maybeSingle(), '移す先のページグループ')
   const fromLists = sheet.price_lists
-  const toLists = must(await db().from('dp_price_lists').select('id, name, is_default, sort').eq('company_id', toCompanyId), '価格表') as PriceList[]
+  const toLists = must(await db().from('dp_price_lists').select('id, name, is_default, sort').eq('company_id', toCompanyId), '価格グループ') as PriceList[]
   const map = new Map<number, number>()
   for (const pl of fromLists) {
     let to = pl.is_default ? toLists.find((x) => x.is_default) : toLists.find((x) => x.name === pl.name && !x.is_default)
     if (!to) to = await createPriceList(toCompanyId, pl.name, ctx)
     map.set(pl.id, to.id)
   }
-  // 店舗: 見せる店舗を移す先にも登録（価格表の付け方も引き継ぐ）
+  // 店舗: 見せる店舗を移す先にも登録（価格グループの付け方も引き継ぐ）
   const stores = sheet.stores.filter((s) => sheet.visible_customer_ids.includes(s.customer_id))
   for (const st of stores) {
     await db().from('dp_company_stores').upsert({
@@ -592,17 +592,17 @@ export async function moveSheet(id: number, toCompanyId: number, ctx: DpCtx) {
   }
   await db().from('dp_sheets').update({ company_id: toCompanyId }).eq('id', id)
   await logEvent(ctx, 'sheet.move', { company_id: toCompanyId, sheet_id: id }, { from_company_id: sheet.company_id })
-  // 移した結果、元の企業に注文表が無くなったら消す（空の企業を残さない）
+  // 移した結果、元のページグループに専用ページが無くなったら消す（空のページグループを残さない）
   const { count } = await db().from('dp_sheets').select('id', { count: 'exact', head: true }).eq('company_id', sheet.company_id)
   if (!count) await db().from('dp_companies').delete().eq('id', sheet.company_id)
   return getSheet(id)
 }
 
-/** 店舗で見る: その店舗に見えている注文表と、商品ごとの単価（特別価格かどうか） */
+/** 店舗で見る: その店舗に見えている専用ページと、商品ごとの単価（特別価格かどうか） */
 export async function storeView(companyId: number, customerId: number) {
   const company = await getCompany(companyId)
   const store = company.stores.find((s) => s.customer_id === customerId)
-  if (!store) throw new DpError('この企業の店舗ではありません')
+  if (!store) throw new DpError('このページグループの店舗ではありません')
   const def = company.price_lists.find((p) => p.is_default)!
   const pl = company.price_lists.find((p) => p.id === store.price_list_id) ?? def
   const visibleSheets = ((await db().from('dp_sheet_stores').select('sheet_id').eq('customer_id', customerId)).data ?? []).map((r) => r.sheet_id)

@@ -1,12 +1,12 @@
 /**
- * 会社・店舗の割り当ての規則と、同じ会社の引き当て（計算だけ。DBには触らない）
- *   設計書: 会社店舗専用ページ_設計書_v0.1_20261213.md
+ * 企業・店舗の割り当ての規則と、同じ企業の引き当て（計算だけ。DBには触らない）
+ *   設計書: 企業店舗専用ページ_設計書_v0.1_20261213.md
  *
- *   Bカートの会員 = 発注するログイン。会社と店舗は業務ポータルで持つ。
+ *   Bカートの会員 = 発注するログイン。企業と店舗は業務ポータルで持つ。
  *   自動で決めるのは親会員だけ。名前・電話・メールの一致は「候補」にとどめ、人が決める。
  */
 
-/** 親会員の欄に入っている、テスト用（社内の人の名前）と自社。会社にしない */
+/** 親会員の欄に入っている、テスト用（社内の人の名前）と自社。企業にしない */
 export const TEST_PARENTS = ['葛西', '大石', '石井', 'テンドール物流']
 
 /** メールの@以降が同じでも手がかりにしない（無料メール・携帯） */
@@ -41,7 +41,7 @@ export const emailDomain = (email: string | null | undefined) => {
   const m = (email ?? '').trim().toLowerCase().match(/@([a-z0-9.-]+\.[a-z]{2,})$/)
   return m ? m[1] : null
 }
-/** プロバイダ・海外の無料メールなど、会社のものではないドメイン */
+/** プロバイダ・海外の無料メールなど、企業のものではないドメイン */
 const SHARED_DOMAINS = new Set(['qq.com', '163.com', '126.com', 'naver.com', 'gol.com', 'rakumail.jp', 'mail.talknote.com'])
 export const usableDomain = (d: string | null | undefined) => (d && !FREE_DOMAINS.has(d) && !SHARED_DOMAINS.has(d) && !d.endsWith('.ne.jp') ? d : '')
 
@@ -54,8 +54,8 @@ export interface Destination { id: number; customer_id: number; comp_name: strin
 export interface StorePlan { destination_id: number | null; name: string; pref: string | null }
 export interface LoginPlan {
   customer_id: number
-  test: boolean                 // テスト用・自社。会社にしない
-  seed_key: string              // c:会員ID（この会員で1社） / p:親会員名（親が会社）
+  test: boolean                 // テスト用・自社。企業にしない
+  seed_key: string              // c:会員ID（この会員で1社） / p:親会員名（親が企業）
   org_name: string
   hq_name: string | null        // 本部（子が法人名のときの親）
   stores: StorePlan[]
@@ -75,7 +75,7 @@ export function selfStoreName(c: Pick<Customer, 'id' | 'comp_name' | 'department
  * 1会員の割り当ての案
  *   親会員がテスト用 → 外す
  *   親会員あり・子が法人名 → 子で1社。親は本部
- *   親会員あり・子が店舗名 → 親が会社。子はその店舗のログイン
+ *   親会員あり・子が店舗名 → 親が企業。子はその店舗のログイン
  *   親会員なし → この会員で1社
  *   店舗 = 配送先。配送先がなければ会員そのもの
  */
@@ -93,18 +93,18 @@ export function planLogin(c: Customer, dests: Destination[]): LoginPlan {
 }
 
 // =============================================================
-// 同じ会社かも（候補）
+// 同じ企業かも（候補）
 // =============================================================
-/** 会社ごとの、比べる材料 */
+/** 企業ごとの、比べる材料 */
 export interface OrgFacts { org_id: number; names: string[]; tels: string[]; domains: string[] }
-/** auto = 会社名もメールの@以降も同じ。確かめるまでもなく同じ会社として扱う */
+/** auto = 企業名もメールの@以降も同じ。確かめるまでもなく同じ企業として扱う */
 export interface Hint { key: string; strength: 1 | 2 | 3; reasons: string[]; org_ids: number[]; auto: boolean }
 
 const MIN_PART = 4        // 部分一致：短い方が4文字以上
 const TOO_COMMON = 6      // 6社以上に当たる名前は、ありふれた言葉として名前だけでは候補にしない
 
 /**
- * 会社どうしの「同じ会社かも」を組にして返す。
+ * 企業どうしの「同じ企業かも」を組にして返す。
  *   名前が完全一致 / 名前が部分一致 / 電話番号が同じ / メールの@以降が同じ
  *   同じ顔ぶれの組は1つにまとめ、理由を重ねる。名前＋（電話かメール）は強い。
  */
@@ -119,20 +119,20 @@ export function sameOrgHints(orgs: OrgFacts[]): Hint[] {
     for (const raw of o.names) {
       const n = normName(raw)
       if (n.length < 3) continue
-      put(`name:${n}`, `会社名が同じ（${raw.trim()}）`, 'name', o.org_id)
+      put(`name:${n}`, `企業名が同じ（${raw.trim()}）`, 'name', o.org_id)
       ;(nameOrgs.get(n) ?? nameOrgs.set(n, new Set()).get(n)!).add(o.org_id)
     }
     for (const t of o.tels) put(`tel:${t}`, '電話番号が同じ', 'tel', o.org_id)
     for (const d of o.domains) put(`dom:${d}`, `メールの@以降が同じ（${d}）`, 'dom', o.org_id)
   }
-  // 部分一致：短い名前が、ほかの会社の名前に含まれる
+  // 部分一致：短い名前が、ほかの企業の名前に含まれる
   const names = [...nameOrgs.keys()]
   for (const short of names) {
     if (short.length < MIN_PART) continue
     const hit = new Set<number>(nameOrgs.get(short))
     for (const long of names) if (long !== short && long.includes(short)) nameOrgs.get(long)!.forEach((id) => hit.add(id))
     if (hit.size < 2 || hit.size === nameOrgs.get(short)!.size || hit.size >= TOO_COMMON) continue
-    hit.forEach((id) => put(`part:${short}`, `会社名が似ている（「${short}」を含む）`, 'part', id))
+    hit.forEach((id) => put(`part:${short}`, `企業名が似ている（「${short}」を含む）`, 'part', id))
   }
 
   // 同じ顔ぶれの組をまとめる
@@ -155,7 +155,7 @@ export function sameOrgHints(orgs: OrgFacts[]): Hint[] {
 
 export interface Candidate { org_id: number; strength: 1 | 2 | 3; reasons: string[] }
 
-/** 新しい会員1件に対する、既存の会社の候補（強い順に3つまで） */
+/** 新しい会員1件に対する、既存の企業の候補（強い順に3つまで） */
 export function candidatesFor(c: Customer, orgs: OrgFacts[]): Candidate[] {
   const n = normName(c.comp_name)
   const t = telDigits(c.tel)
@@ -168,8 +168,8 @@ export function candidatesFor(c: Customer, orgs: OrgFacts[]): Candidate[] {
     const reasons: string[] = []
     const exact = n.length >= 3 && o.names.some((x) => normName(x) === n)
     const part = !exact && partHits.length < TOO_COMMON && partHits.includes(o)
-    if (exact) reasons.push('会社名が同じ')
-    if (part) reasons.push('会社名が似ている')
+    if (exact) reasons.push('企業名が同じ')
+    if (part) reasons.push('企業名が似ている')
     const tel = !!t && o.tels.includes(t)
     const dom = !!d && o.domains.includes(d)
     if (tel) reasons.push('電話番号が同じ')

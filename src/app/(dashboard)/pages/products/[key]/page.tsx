@@ -39,7 +39,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ key: s
         <table className="w-full text-sm">
           <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
             <tr>
-              <th className="px-4 py-2 text-left font-normal">企業・ページ</th>
+              <th className="px-4 py-2 text-left font-normal">ページグループ・ページ</th>
               <th className="px-2 py-2 text-left font-normal">セット名</th>
               <th className="px-2 py-2 text-right font-normal">入数</th>
               <th className="px-2 py-2 text-right font-normal">単価</th>
