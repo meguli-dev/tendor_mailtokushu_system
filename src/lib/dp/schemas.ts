@@ -55,3 +55,24 @@ export const sheetActionSchema = z.discriminatedUnion('action', [
 ])
 
 export const applySchema = z.object({ token: z.string().min(6) })
+
+// ---- 通常商品の登録 ----
+const draftSet = z.object({
+  key: z.string().max(60).default(''), name: z.string().max(200).default(''), quantity: z.number().int().positive().max(1_000_000).nullable().default(null),
+  maker_code: z.string().max(100).default(''), unit_price: z.number().nonnegative().max(10_000_000).nullable().default(null),
+  tax_type_id: z.union([z.literal(1), z.literal(2)]).default(1),
+})
+export const productDraftSchema = z.object({
+  name: z.string().trim().max(200).optional(),
+  data: z.object({
+    maker: z.string().max(100), category_id: z.number().int().positive().nullable(),
+    size: z.string().max(2000), sozai: z.string().max(2000), heat: z.string().max(2000),
+    image: z.string().max(1000), sub_images: z.array(z.object({ image: z.string().max(1000), caption: z.string().max(200).default('') })).max(8),
+    sets: z.array(draftSet).max(60),
+  }).partial().optional(),
+})
+export const productDraftActionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('preview') }),
+  z.object({ action: z.literal('register'), token: z.string().min(1) }),
+  z.object({ action: z.literal('publish'), visible: z.boolean() }),
+])

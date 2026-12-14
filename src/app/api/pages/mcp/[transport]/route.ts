@@ -16,6 +16,7 @@ import { applyPlan, buildPlan } from '@/lib/dp/apply'
 import { DpError } from '@/lib/dp/errors'
 import { imageCandidatesFor } from '@/lib/dp/image-candidates'
 import { syncCatalog, syncCustomers } from '@/lib/dp/sync'
+import { createDraft, getDraft, importImage, listDrafts, planDraft, publishDraft, registerDraft, searchCategories, updateDraft } from '@/lib/dp/products'
 import { importExisting, refreshSheet } from '@/lib/dp/importer'
 import { addLineItem, priceInput } from '@/lib/dp/schemas'
 import { listProducts, listStores, productDetail, storeDetail } from '@/lib/dp/views'
@@ -44,6 +45,8 @@ async function run(fn: () => Promise<unknown>): Promise<ToolResult> {
 const sheetOut = async (id: number) => sheetForAi(await getSheet(id))
 
 const GUIDE = '【専用ページの作り方】1) pages_find でページグループを探す（無ければ pages_search_customers で店舗の会員IDを探し pages_create_company）→ 2) pages_create_sheet で専用ページ（下書き）を作る → 3) pages_search_products で通常ページの商品セットを探し pages_add_products → 4) 店舗で価格が違うときは pages_create_price_list と pages_update_store、価格は pages_set_prices → 5) pages_apply（確認番号なし）で差分を出して人に見せ、OKをもらってから同じ番号で pages_apply。送料は入れない（スタッフが運賃行を追加する運用）。'
+
+const PRODUCT_GUIDE = '【通常商品の登録】新しく仕入れる商品は、先に通常商品として登録する（通常商品に画像がないと専用商品にも入らないため）。1) pages_search_products で同じ商品がないか確かめる → 2) products_options でカテゴリを探す → 3) products_save_draft で下書き（返り値の check.problems が空になるまで直す）→ 4) products_register（確認番号なし）で内容を人に見せ、OKをもらってから同じ番号で登録 → 5) 専用ページに pages_add_products で追加。公開（products_publish）は人が指示したときだけ。'
 
 const handler = createMcpHandler(
   (server) => {
@@ -294,6 +297,60 @@ const handler = createMcpHandler(
         await logEvent(c, 'sync', {}, r)
         return { ...r, status: await syncStatus() }
       }),
+    )
+
+    // ---- 通常商品の登録 ----
+    server.tool(
+      'products_options',
+      `通常商品の登録で選ぶもの。q でカテゴリを探す（例: "シーピー 米飯"）。返る category_id と makers のメーカー名を products_save_draft に使う。${PRODUCT_GUIDE}`,
+      { q: z.string().min(1).describe('カテゴリを探す言葉（メーカー名・種類）') },
+      async ({ q }) => run(() => searchCategories(q)),
+    )
+
+    server.tool(
+      'products_save_draft',
+      '通常商品の下書きを作る・直す（Bカートにはまだ書かない）。draft_id を省くと新しく作る。sets は丸ごと置き換え（直すときは products_get_draft で今の key を見て、同じ key を付けて渡す）。単価は1個あたり・税抜で、単価×入数が10円単位（8%の商品は50円単位）。画像は https のURLで渡すと業務ポータル側の置き場に入れる。',
+      {
+        draft_id: z.number().int().positive().optional(),
+        name: z.string().optional().describe('商品名（型番）。例: BF-362'),
+        maker: z.string().optional(), category_id: z.number().int().positive().optional(),
+        size: z.string().optional().describe('改行区切り'), sozai: z.string().optional().describe('素材。改行区切り'), heat: z.string().optional().describe('耐熱・レンジ。改行区切り'),
+        image_url: z.string().optional().describe('メイン画像'),
+        sub_images: z.array(z.object({ image_url: z.string(), caption: z.string().optional() })).max(8).optional(),
+        sets: z.array(z.object({
+          key: z.string().optional(), name: z.string().describe('例: 【ケース】　BF-362　ホワイト　（本体）'), quantity: z.number().int().positive(),
+          maker_code: z.string().optional().describe('仕入先コードの番号だけ。例: 163091-3'), unit_price: z.number().positive(), tax_type_id: z.union([z.literal(1), z.literal(2)]).optional().describe('1=10% 2=8%'),
+        })).max(60).optional(),
+      },
+      async ({ draft_id, name, image_url, sub_images, sets, ...rest }) => run(async () => {
+        const data: Record<string, unknown> = { ...rest }
+        if (image_url !== undefined) data.image = image_url ? await importImage(image_url) : ''
+        if (sub_images) data.sub_images = await Promise.all(sub_images.map(async (x) => ({ image: await importImage(x.image_url), caption: x.caption ?? '' })))
+        if (sets) data.sets = sets.map((x, i) => ({ key: x.key ?? `s${Date.now()}_${i}`, name: x.name, quantity: x.quantity, maker_code: x.maker_code ?? '', unit_price: x.unit_price, tax_type_id: x.tax_type_id ?? 1 }))
+        const d = draft_id ? await updateDraft(draft_id, { name, data }) : await createDraft({ name, data }, ctx())
+        return { draft: d, check: await planDraft(d.id) }
+      }),
+    )
+
+    server.tool(
+      'products_get_draft',
+      '通常商品の下書きの中身と、登録前の確認結果。draft_id を省くと一覧。',
+      { draft_id: z.number().int().positive().optional() },
+      async ({ draft_id }) => run(async () => (draft_id ? { draft: await getDraft(draft_id), check: await planDraft(draft_id) } : listDrafts())),
+    )
+
+    server.tool(
+      'products_register',
+      '通常商品をBカートに「非表示」で登録する（管理者のみ）。2段階：confirm なしで呼ぶと作る内容と確認番号（token）が返る → 人に見せてOKをもらってから、confirm にその番号を入れて呼ぶ。登録すると pages_search_products に出て、専用ページに追加できる。',
+      { draft_id: z.number().int().positive(), confirm: z.string().optional().describe('確認番号（1回目の返り値の token）') },
+      async ({ draft_id, confirm }) => run(async () => (confirm ? registerDraft(draft_id, confirm, ctx()) : planDraft(draft_id))),
+    )
+
+    server.tool(
+      'products_publish',
+      '登録済みの通常商品を公開する／非表示に戻す（管理者のみ）。公開は人が内容を確かめてから。',
+      { draft_id: z.number().int().positive(), visible: z.boolean() },
+      async ({ draft_id, visible }) => run(() => publishDraft(draft_id, visible, ctx())),
     )
 
     server.tool(

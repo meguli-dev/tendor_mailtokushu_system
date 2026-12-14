@@ -9,6 +9,7 @@
  * ここはBカートに書き込まない。書き込みは apply.ts だけ
  */
 import { createAdminClient } from '@/lib/supabase/admin'
+import { d1All } from '@/lib/d1/server-db'
 import { FREIGHT_SEPARATE_MARK, type Freight, type SheetKind } from './constants'
 import { DpError, type DpCtx } from './errors'
 import { priceRuleMessage } from './pricing'
@@ -79,7 +80,18 @@ export async function searchCatalog(q: string, opts: { includeHidden?: boolean; 
   for (const w of words) query = query.ilike('search_key', `%${likeEsc(w)}%`)
   if (!opts.includeDedicated) query = query.eq('is_dedicated', false)
   if (!opts.includeHidden) query = query.eq('set_flag', '表示').eq('product_flag', '表示')
-  return must(await query.order('product_id').order('id').limit(opts.limit ?? 40), '商品の検索') as CatalogHit[]
+  const hits = must(await query.order('product_id').order('id').limit(opts.limit ?? 40), '商品の検索') as CatalogHit[]
+  if (opts.includeHidden) return hits
+  // 業務ポータルで登録して、まだ公開していない通常商品も出す（公開を待たずに専用ページを作れるように）
+  const mine = (await d1All<{ bcart_product_id: number }>('SELECT bcart_product_id FROM dp_product_drafts WHERE bcart_product_id IS NOT NULL AND published_at IS NULL').catch(() => [])).map((r) => r.bcart_product_id)
+  if (!mine.length) return hits
+  let q2 = db().from('dp_bcart_sets')
+    .select('id, product_id, product_name, name, product_no, unit_price, quantity, unit, set_flag, product_flag, maker_code, is_dedicated')
+    .in('product_id', mine).eq('set_flag', '表示')
+  for (const w of words) q2 = q2.ilike('search_key', `%${likeEsc(w)}%`)
+  const extra = must(await q2.order('id').limit(20), '商品の検索') as CatalogHit[]
+  const seen = new Set(hits.map((h) => h.id))
+  return [...extra.filter((h) => !seen.has(h.id)), ...hits]
 }
 
 export async function syncStatus() {
