@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { api, Crumbs, fmtDateTime, StatusBadge, Steps, storeLabel, useMe, yen } from '@/components/pages/shared'
+import { api, Crumbs, useGroupCrumbs, fmtDateTime, StatusBadge, Steps, storeLabel, useMe, yen } from '@/components/pages/shared'
 import { LineImageButton, LineImageDialog } from '@/components/pages/line-image'
 import { SheetPreview } from '@/components/pages/sheet-preview'
 import { hasOldDomain } from '@/lib/dp/images'
@@ -38,6 +38,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
   const [previewing, setPreviewing] = useState(false)
   const [imgLine, setImgLine] = useState<SheetLine | null>(null)
   const [s, setS] = useState<SheetDetail | null>(null)
+  const groupCrumbs = useGroupCrumbs(s?.company.id)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [checking, setChecking] = useState(false)
   const [applying, setApplying] = useState(false)
@@ -96,7 +97,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
   return (
     <div className="space-y-5">
       <div className="space-y-1">
-        <Crumbs items={[...(from ? [...(fromTab ? [fromTab] : []), from] : [{ href: '/pages', label: 'ページグループ' }]), { href: `/pages/companies/${s.company.id}`, label: s.company.name }, { label: s.name }]} />
+        <Crumbs items={[...(from ? [...(fromTab ? [fromTab] : []), from] : groupCrumbs), { href: `/pages/companies/${s.company.id}`, label: s.company.name }, { label: s.name }]} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <EditableText value={s.name} className="text-2xl font-bold" onSave={(name) => patch({ name })} />
@@ -476,7 +477,7 @@ function MoveDialog({ open, onOpenChange, currentCompanyId, onMove }: { open: bo
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>別のページグループに移す</DialogTitle>
-          <DialogDescription>取り込みでページグループのまとめ方が違っていたときに使います。見せる店舗は移す先のページグループにも追加します。元のページグループに専用ページが無くなると、そのページグループは消えます。</DialogDescription>
+          <DialogDescription>取り込みでページグループのまとめ方が違っていたときに使います。見せる会員は移す先のページグループにも追加します。元のページグループに専用ページが無くなると、そのページグループは消えます。</DialogDescription>
         </DialogHeader>
         <div className="flex gap-2">
           <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search()} placeholder="移す先のページグループ名・ページ名・店舗名" />

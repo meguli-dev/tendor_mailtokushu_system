@@ -404,6 +404,21 @@ export async function placeOfLogin(customerId: number) {
   return { org: { id: o.id, name: o.name }, parent: o.parent_id ? { id: o.parent_id, name: o.parent_name ?? '' } : null, stores: stores.map((x) => x.name) }
 }
 
+/**
+ * ページグループの置き場所：会員がみな同じ企業なら 本部 → 企業、企業は違うが同じ本部なら 本部だけ。
+ * ばらばら・未整理なら null（パンくずは一覧に戻す）
+ */
+export async function placeOfGroup(companyId: number) {
+  const rows = await d1All<{ id: number; name: string; parent_id: number | null; parent_name: string | null }>(
+    `SELECT DISTINCT o.id, o.name, p.id parent_id, p.name parent_name FROM dp_company_stores cs
+     JOIN dp_logins l ON l.customer_id = cs.customer_id AND l.status = 'ok' JOIN dp_orgs o ON o.id = l.org_id
+     LEFT JOIN dp_orgs p ON p.id = o.parent_id AND p.merged_into IS NULL WHERE cs.company_id = ?`, [companyId])
+  if (!rows.length) return null
+  const parent = rows[0].parent_id ? { id: rows[0].parent_id, name: rows[0].parent_name ?? '' } : null
+  if (rows.length === 1) return { org: { id: rows[0].id, name: rows[0].name }, parent }
+  return parent && rows.every((r) => r.parent_id === parent.id) ? { org: null, parent } : null
+}
+
 /** 店舗一覧。q は店舗名・都道府県・企業名・会員ID */
 export async function listStores(q?: string) {
   const rows = await d1All<{ id: number; name: string; pref: string | null; customer_id: number; destination_id: number | null; org_id: number; org_name: string; gone_at: string | null }>(

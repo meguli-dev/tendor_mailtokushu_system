@@ -43,7 +43,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ key: s
               <th className="px-2 py-2 text-left font-normal">セット名</th>
               <th className="px-2 py-2 text-right font-normal">入数</th>
               <th className="px-2 py-2 text-right font-normal">単価</th>
-              <th className="px-4 py-2 text-right font-normal">見せる店舗</th>
+              <th className="px-4 py-2 text-right font-normal">見せる会員</th>
               <th className="py-2 pr-4" />
             </tr>
           </thead>

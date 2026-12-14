@@ -6,13 +6,14 @@ import { AlertTriangle, ChevronRight, Loader2, Plus, Trash2 } from 'lucide-react
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { api, Crumbs, PRICE_STEPS, selectClass, StatusBadge, Steps, storeLabel, yen } from '@/components/pages/shared'
+import { api, Crumbs, useGroupCrumbs, PRICE_STEPS, selectClass, StatusBadge, Steps, storeLabel, yen } from '@/components/pages/shared'
 import { checkPrice } from '@/lib/dp/pricing'
 import type { PriceCell, PriceTable } from '@/lib/dp/price-table'
 import { cn } from '@/lib/utils'
 
 export default function PricesPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
+  const groupCrumbs = useGroupCrumbs(id)
   const [t, setT] = useState<PriceTable | null>(null)
   const [adding, setAdding] = useState(false)
   const [newName, setNewName] = useState('')
@@ -44,7 +45,7 @@ export default function PricesPage({ params }: { params: Promise<{ id: string }>
   return (
     <div className="space-y-5">
       <div className="space-y-1">
-        <Crumbs items={[{ href: '/pages', label: '専用ページ' }, { href: `/pages/companies/${t.id}`, label: t.name }, { label: '価格グループ' }]} />
+        <Crumbs items={[...groupCrumbs, { href: `/pages/companies/${t.id}`, label: t.name }, { label: '価格グループ' }]} />
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-2xl font-bold">価格グループ</h1>
           <Steps current={step} steps={PRICE_STEPS} />

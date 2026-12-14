@@ -37,6 +37,22 @@ export function Steps({ current, steps = PAGE_STEPS }: { current: number; steps?
   )
 }
 
+type GroupPlace = { org: { id: number; name: string } | null; parent: { id: number; name: string } | null } | null
+
+/** ページグループの手前に出すパンくず：企業 / 本部 / 企業。置き場所が1つに決まらないときは一覧（ページグループ）に戻す */
+export function useGroupCrumbs(companyId: number | string | null | undefined) {
+  const [place, setPlace] = useState<GroupPlace | undefined>(undefined)
+  useEffect(() => {
+    if (!companyId) return
+    fetch(`/api/pages/companies/${companyId}/place`).then((r) => (r.ok ? r.json() : null)).then((d) => setPlace(d?.place ?? null)).catch(() => setPlace(null))
+  }, [companyId])
+  if (place === undefined) return []
+  if (!place) return [{ href: '/pages', label: 'ページグループ' }]
+  return [{ href: '/pages/orgs', label: '企業' },
+    ...(place.parent ? [{ href: `/pages/orgs/${place.parent.id}`, label: place.parent.name }] : []),
+    ...(place.org ? [{ href: `/pages/orgs/${place.org.id}`, label: place.org.name }] : [])]
+}
+
 export function Crumbs({ items }: { items: Array<{ href?: string; label: string }> }) {
   return (
     <nav className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">

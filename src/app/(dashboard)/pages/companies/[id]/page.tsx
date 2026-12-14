@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CustomerPicker } from '@/components/pages/customer-picker'
 import { RelatedStores } from '@/components/pages/related-stores'
-import { api, Crumbs, EditLink, fmtDateTime, selectClass, StatusBadge, Steps, storeLabel, yen } from '@/components/pages/shared'
+import { api, Crumbs, useGroupCrumbs, EditLink, fmtDateTime, selectClass, StatusBadge, Steps, storeLabel, yen } from '@/components/pages/shared'
 import { SHEET_KINDS, type SheetKind } from '@/lib/dp/constants'
 import type { CustomerHit, getCompany, storeView } from '@/lib/dp/service'
 
@@ -19,6 +19,7 @@ type StoreView = Awaited<ReturnType<typeof storeView>>
 
 export default function CompanyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
+  const groupCrumbs = useGroupCrumbs(id)
   const router = useRouter()
   const [c, setC] = useState<Company | null>(null)
   const [adding, setAdding] = useState(false)
@@ -40,7 +41,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
   return (
     <div className="space-y-5">
       <div className="space-y-1">
-        <Crumbs items={[{ href: '/pages', label: '専用ページ' }, { label: c.name }]} />
+        <Crumbs items={[...groupCrumbs, { label: c.name }]} />
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h1 className="text-2xl font-bold">{c.name}</h1>
           <Steps current={1} />
@@ -51,7 +52,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
       {/* 専用ページ */}
       <section className="space-y-2">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold">専用ページ（Bカートの専用ページ）</h2>
+          <h2 className="font-semibold">専用ページ</h2>
           <Button size="sm" onClick={() => setNewSheet(true)} disabled={!c.stores.length}><Plus className="h-3.5 w-3.5" />専用ページを作る</Button>
         </div>
         <div className="rounded-lg border bg-background">
@@ -61,7 +62,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
               <div className="min-w-[200px] flex-1">
                 <div className="flex items-center gap-2 font-medium">{s.name}<StatusBadge status={s.status} />{s.hidden && <span className="flex items-center gap-1 text-xs text-muted-foreground"><EyeOff className="h-3 w-3" />非表示</span>}</div>
                 <div className="text-xs text-muted-foreground">
-                  {SHEET_KINDS[s.kind].label}・商品 {s.line_count}・見せる店舗 {s.store_count}
+                  {SHEET_KINDS[s.kind].label}・商品 {s.line_count}・見せる会員 {s.store_count}
                   {s.bcart_product_id ? `・Bカート商品 ${s.bcart_product_id}` : ''}・更新 {fmtDateTime(s.updated_at)}
                 </div>
               </div>
@@ -180,7 +181,7 @@ function NewSheetDialog({ open, onOpenChange, company, onCreated }: { open: bool
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>専用ページを作る</DialogTitle>
-          <DialogDescription>下書きで作ります。Bカートにはまだ出ません。見せる店舗は最初は全店舗で、あとから変えられます。</DialogDescription>
+          <DialogDescription>下書きで作ります。Bカートにはまだ出ません。見せる会員は最初は全員で、あとから変えられます。</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1">
