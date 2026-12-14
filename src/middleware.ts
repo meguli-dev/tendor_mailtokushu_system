@@ -1,4 +1,4 @@
-import { userFromRequest } from '@/lib/auth/session'
+import { accessEmail, userFromRequest } from '@/lib/auth/session'
 import { NextResponse, type NextRequest } from 'next/server'
 
 export async function middleware(request: NextRequest) {
@@ -18,6 +18,19 @@ export async function middleware(request: NextRequest) {
   const user = await userFromRequest((n) => request.headers.get(n), (n) => request.cookies.get(n)?.value)
   const supabaseResponse = NextResponse.next({ request })
 
+  // メール認証（Cloudflare Access）は通ったが、利用者として登録がない人には、その旨の画面を出す（合言葉の画面には回さない）
+  if (!user && !p.startsWith('/api/auth')) {
+    const verified = await accessEmail(request.headers.get('cf-access-jwt-assertion'))
+    if (verified) {
+      if (p === '/not-registered') return NextResponse.next({ request })
+      if (p.startsWith('/api/')) return NextResponse.json({ error: 'このメールアドレスは利用者として登録されていません' }, { status: 403 })
+      const url = request.nextUrl.clone()
+      url.pathname = '/not-registered'
+      url.search = ''
+      return NextResponse.redirect(url)
+    }
+  }
+
   if (
     !user &&
     !request.nextUrl.pathname.startsWith('/login') &&
@@ -30,7 +43,7 @@ export async function middleware(request: NextRequest) {
 
   const salesOnly = user?.app_metadata?.portal_role === 'sales'
 
-  if (user && request.nextUrl.pathname.startsWith('/login')) {
+  if (user && (request.nextUrl.pathname.startsWith('/login') || p === '/not-registered')) {
     const url = request.nextUrl.clone()
     url.pathname = salesOnly ? '/members' : '/'
     return NextResponse.redirect(url)

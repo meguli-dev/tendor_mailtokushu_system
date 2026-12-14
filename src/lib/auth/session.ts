@@ -112,7 +112,8 @@ async function accessKeys(team: string) {
   return j.keys
 }
 
-export async function verifyAccessJwt(token: string | null | undefined): Promise<SessionUser | null> {
+/** Cloudflare Access が本人確認したメールアドレス。署名・宛先・期限が正しいときだけ返す（登録の有無は見ない） */
+export async function accessEmail(token: string | null | undefined): Promise<string | null> {
   const team = process.env.CF_ACCESS_TEAM_DOMAIN
   const aud = process.env.CF_ACCESS_AUD
   if (!token || !team || !aud) return null
@@ -129,10 +130,16 @@ export async function verifyAccessJwt(token: string | null | undefined): Promise
     if (!auds.includes(aud)) return null
     if (payload.exp * 1000 < Date.now()) return null
     if (payload.iss !== `https://${team}`) return null
-    return userByEmail(String(payload.email ?? ''))
+    const email = String(payload.email ?? '').trim().toLowerCase()
+    return email || null
   } catch {
     return null
   }
+}
+
+export async function verifyAccessJwt(token: string | null | undefined): Promise<SessionUser | null> {
+  const email = await accessEmail(token)
+  return email ? userByEmail(email) : null
 }
 
 /** リクエストのヘッダーと Cookie から、ログイン中の人を返す */
