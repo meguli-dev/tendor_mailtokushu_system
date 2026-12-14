@@ -14,19 +14,15 @@ type Group = { title: string; items: Item[]; sales?: boolean }
 // 左のメニュー。業務ごとにまとめる
 const GROUPS: Group[] = [
   {
+    // 作るところから送るところまでを1つにまとめる
     title: 'メルマガ',
     items: [
-      { href: '/', label: 'メルマガ', icon: Mail, match: (p) => p === '/' || p.startsWith('/newsletter') || p.startsWith('/banner') },
+      { href: '/', label: '作成', icon: Mail, match: (p) => p === '/' || p.startsWith('/newsletter') || p.startsWith('/banner') },
+      { href: '/mail', label: '配信', icon: Send, match: (p) => p === '/mail' || /^\/mail\/\d/.test(p) },
       { href: '/#feature-pages', label: '特集ページ', icon: Newspaper, match: (p) => p.startsWith('/feature') },
       { href: '/templates', label: 'テンプレート', icon: LayoutTemplate, match: (p) => p.startsWith('/templates') },
       { href: '/images', label: '画像管理', icon: Image, match: (p) => p.startsWith('/images') },
       { href: '/settings/banner-tonmana', label: 'トンマナ設定', icon: Palette, match: (p) => p.startsWith('/settings') },
-    ],
-  },
-  {
-    title: 'メール配信',
-    items: [
-      { href: '/mail', label: '配信', icon: Send, match: (p) => p === '/mail' || /^\/mail\/\d/.test(p) },
       { href: '/mail/settings', label: '配信設定', icon: SlidersHorizontal, match: (p) => p.startsWith('/mail/settings') },
     ],
   },
