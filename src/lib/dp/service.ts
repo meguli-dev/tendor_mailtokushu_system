@@ -14,7 +14,7 @@ import { FREIGHT_SEPARATE_MARK, type Freight, type SheetKind } from './constants
 import { DpError, type DpCtx } from './errors'
 import { priceRuleMessage } from './pricing'
 import { bcart, type BcartSet } from './bcart'
-import { imageCandidates } from './image-candidates'
+import { imageCandidates, isOwnHosted } from './image-candidates'
 import { fixOldDomain, hasOldDomain, withImage, withoutImage } from './images'
 
 const db = () => createAdminClient()
@@ -36,6 +36,11 @@ export async function logEvent(ctx: DpCtx, action: string, ref: { company_id?: n
     company_id: ref.company_id ?? null, sheet_id: ref.sheet_id ?? null,
     member_id: ctx.memberId, via: ctx.via, action, detail: detail ?? null,
   })
+}
+
+/** 画像は Bカートのパスか、業務ポータル側の置き場のURLだけ（他サイトの画像を商品に入れない） */
+function assertImage(image: string | null) {
+  if (image && /^https?:/i.test(image) && !isOwnHosted(image)) throw new DpError('他サイトの画像は入れられません。業務ポータルに上げた画像か、Bカートの画像を選んでください')
 }
 
 async function touchSheet(sheetId: number) {
@@ -396,7 +401,7 @@ export async function addLines(sheetId: number, items: AddLineInput[], ctx: DpCt
   // 商品画像: 指定が無ければ同じ商品の画像を探して付ける（他の専用ページ → 通常品の写真の順）
   const imageOf = new Map<number, string | null>()
   for (const it of items) {
-    if (it.image !== undefined) { imageOf.set(it.source_set_id, it.image); continue }
+    if (it.image !== undefined) { assertImage(it.image); imageOf.set(it.source_set_id, it.image); continue }
     if (imageOf.has(it.source_set_id)) continue
     const s = byId.get(it.source_set_id)!
     imageOf.set(it.source_set_id, (await imageCandidates({ maker_code: s.maker_code, name: s.name, source_set_id: s.id }))[0]?.path ?? null)
@@ -455,6 +460,7 @@ export async function updateLine(lineId: number, patch: { name?: string; quantit
   // 画像: image にパス → 差し替え / null → 外す。description は説明欄のHTMLを丸ごと直すとき
   if (patch.description !== undefined) fields.description = patch.description
   else if (patch.image !== undefined) {
+    assertImage(patch.image)
     const cur = await currentDescription(line)
     fields.description = patch.image ? withImage(cur, patch.image) : withoutImage(cur)
   }

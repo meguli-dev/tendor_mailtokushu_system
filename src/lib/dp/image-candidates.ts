@@ -18,6 +18,12 @@ export interface ImageCandidate {
   label: string         // どの商品の画像か
 }
 
+/** 業務ポータル側の置き場（R2）に上げた画像か */
+export function isOwnHosted(url: string): boolean {
+  const base = (process.env.R2_PUBLIC_URL ?? '').replace(/\/$/, '')
+  return !!base && url.startsWith(`${base}/`)
+}
+
 interface SetRow {
   id: number; product_name: string; name: string; maker_code: string | null; is_dedicated: boolean
   description: string | null; product_images: string[] | null
@@ -44,7 +50,7 @@ export async function imageCandidates(item: { maker_code: string | null; name: s
   const found = new Map<string, ImageCandidate>()
   const add = (path: string, source: ImageCandidate['source'], label: string) => {
     const p = shopPath(path)
-    if (isPlaceholder(p) || /^https?:/.test(p)) return   // 他サイトの画像は候補にしない
+    if (isPlaceholder(p) || (/^https?:/.test(p) && !isOwnHosted(p))) return   // 他サイトの画像は候補にしない（業務ポータル側の置き場の画像は出す）
     const c = found.get(p)
     if (c) { c.uses++; if (source === 'page') c.source = 'page'; return }
     found.set(p, { path: p, url: imageUrl(p), source, uses: 1, label })

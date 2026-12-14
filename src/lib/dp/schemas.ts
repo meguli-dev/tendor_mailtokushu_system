@@ -7,7 +7,7 @@ export const priceInput = z.record(z.string(), z.number().nonnegative().nullable
 const freight = z.enum(['included', 'separate'])
 const kind = z.enum(['page', 'order_page'])
 /** 商品画像のパス。Bカートにある画像だけ（HTMLに入れるので記号は通さない） */
-const imagePath = z.string().trim().max(255).regex(/^\/[^"'<>\s]+$/, '画像のパスは / で始まるBカートのパスを入れてください')
+const imagePath = z.string().trim().max(500).regex(/^(?:\/|https:\/\/)[^"'<>\s]+$/, '画像は / で始まるBカートのパスか、業務ポータルに上げた画像のURLを入れてください')
 
 export const createCompanySchema = z.object({
   name: z.string().trim().min(1, 'ページグループ名を入れてください').max(200),
