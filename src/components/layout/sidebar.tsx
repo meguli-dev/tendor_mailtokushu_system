@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import {
-  Image, LayoutList, LayoutTemplate, LogOut, Mail, Newspaper, Palette, Send, SlidersHorizontal, Users,
+  Image, LayoutList, LayoutTemplate, LogOut, Mail, Palette, Send, SlidersHorizontal, Users,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -19,7 +19,7 @@ const GROUPS: Group[] = [
     items: [
       { href: '/', label: '作成', icon: Mail, match: (p) => p === '/' || p.startsWith('/newsletter') || p.startsWith('/banner') },
       { href: '/mail', label: '配信', icon: Send, match: (p) => p === '/mail' || /^\/mail\/\d/.test(p) },
-      { href: '/#feature-pages', label: '特集ページ', icon: Newspaper, match: (p) => p.startsWith('/feature') },
+      // 特集ページは機能が出来上がっていないので12/15に外した。画面とデータは残してある。戻すときは middleware.ts の /feature の転送と、トップの一覧も戻す
       { href: '/templates', label: 'テンプレート', icon: LayoutTemplate, match: (p) => p.startsWith('/templates') },
       { href: '/images', label: '画像管理', icon: Image, match: (p) => p.startsWith('/images') },
       { href: '/settings/banner-tonmana', label: 'トンマナ設定', icon: Palette, match: (p) => p.startsWith('/settings') },
