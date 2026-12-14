@@ -20,7 +20,7 @@ function OrgChooser({ onPick }: { onPick: (orgId: number) => void }) {
   const search = async () => {
     if (!q.trim()) return
     setLoading(true)
-    try { setHits((await api<Orgs>(`/api/pages/orgs?q=${encodeURIComponent(q.trim())}`)).orgs.slice(0, 30)) } catch { /* toast済み */ } finally { setLoading(false) }
+    try { setHits((await api<Orgs>(`/api/pages/orgs?flat=1&q=${encodeURIComponent(q.trim())}`)).orgs.slice(0, 30)) } catch { /* toast済み */ } finally { setLoading(false) }
   }
   return (
     <div className="space-y-2">
@@ -33,7 +33,7 @@ function OrgChooser({ onPick }: { onPick: (orgId: number) => void }) {
           {hits.length === 0 && <p className="p-3 text-sm text-muted-foreground">見つかりませんでした。</p>}
           {hits.map((o) => (
             <button key={o.id} type="button" className="flex w-full items-center justify-between gap-3 border-b px-3 py-2 text-left text-sm last:border-b-0 hover:bg-muted/50" onClick={() => onPick(o.id)}>
-              <span className="min-w-0"><span className="font-medium">{o.name}</span>{o.store_sample.length > 0 && <span className="ml-2 truncate text-xs text-muted-foreground">{o.store_sample.join('、')}</span>}</span>
+              <span className="min-w-0"><span className="font-medium">{o.name}</span>{o.sample.length > 0 && <span className="ml-2 truncate text-xs text-muted-foreground">{o.sample.join('、')}</span>}</span>
               <span className="shrink-0 text-xs text-muted-foreground">店舗 {o.stores}</span>
             </button>
           ))}

@@ -2,16 +2,20 @@
 
 import Link from 'next/link'
 import { use, useCallback, useEffect, useState } from 'react'
-import { Check, Pencil } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { Check, ChevronRight, Loader2, Pencil, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/pages/search-list'
-import { api, Crumbs, sheetHref } from '@/components/pages/shared'
+import { api, Crumbs, selectClass, sheetHref } from '@/components/pages/shared'
+import { OrgTypeBadge } from '@/components/pages/org-type'
 import { cn } from '@/lib/utils'
-import type { orgDetail } from '@/lib/org/service'
+import type { hqOverview, orgDetail } from '@/lib/org/service'
 
 type Data = Awaited<ReturnType<typeof orgDetail>>
-type Page = Data['pages'][number]
+type Page = Pick<Data['pages'][number], 'sheet_id' | 'name' | 'hidden' | 'applied' | 'disabled'>
+type Hqs = Awaited<ReturnType<typeof hqOverview>>['hqs']
 
 function PageChip({ p, from }: { p: Page; from: { href: string; label: string } }) {
   return (
@@ -43,10 +47,56 @@ function EditableName({ value, onSave, className }: { value: string; onSave: (v:
   )
 }
 
+/** 本部の画面で出す、会社ごとの専用ページの名前（押すのは会社の行ぜんたい） */
+function PageTag({ p }: { p: Page }) {
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-sm', (p.disabled || p.hidden) && 'text-muted-foreground')}>
+      {p.name}
+      {p.disabled && <span className="rounded-full border px-1.5 text-xs">無効</span>}
+      {!p.disabled && p.hidden && <span className="rounded-full border px-1.5 text-xs">非表示</span>}
+      {!p.applied && <span className="rounded-full border px-1.5 text-xs">下書き</span>}
+    </span>
+  )
+}
+
+/** この会社の本部（フランチャイズ本部）を決める・変える・外す */
+function ParentSetter({ parent, onSave }: { parent: { id: number; name: string } | null; onSave: (p: { id?: number; name?: string } | null) => Promise<void> }) {
+  const [editing, setEditing] = useState(false)
+  const [hqs, setHqs] = useState<Hqs | null>(null)
+  const [pick, setPick] = useState('')
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { if (editing && !hqs) api<{ hqs: Hqs }>('/api/pages/orgs/hq', { silent: true }).then((r) => setHqs(r.hqs)).catch(() => setHqs([])) }, [editing, hqs])
+  const run = async (p: { id?: number; name?: string } | null) => { setBusy(true); try { await onSave(p); setEditing(false); setPick(''); setName('') } catch { /* toast済み */ } finally { setBusy(false) } }
+  if (!editing) return (
+    <p className="text-sm text-muted-foreground">
+      {parent ? <>本部：<Link href={`/pages/orgs/${parent.id}`} className="text-foreground hover:underline">{parent.name}</Link></> : '本部：なし'}
+      <button className="ml-3 underline underline-offset-2 hover:text-foreground" onClick={() => setEditing(true)}>{parent ? '本部を変える' : '本部を決める'}</button>
+    </p>
+  )
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-background p-3 text-sm">
+      <span>本部</span>
+      <select className={cn(selectClass, 'h-8 w-56')} value={pick} onChange={(e) => setPick(e.target.value)}>
+        <option value="">{hqs ? '選んでください' : '読み込み中…'}</option>
+        {hqs?.filter((h) => h.id !== parent?.id).map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+        <option value="new">新しい本部を追加</option>
+      </select>
+      {pick === 'new' && <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="本部の名前" className="h-8 w-56" />}
+      <Button size="sm" disabled={busy || !pick || (pick === 'new' && !name.trim())} onClick={() => run(pick === 'new' ? { name: name.trim() } : { id: Number(pick) })}>決める</Button>
+      {parent && <Button size="sm" variant="outline" disabled={busy} onClick={() => run(null)}>本部から外す</Button>}
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>やめる</Button>
+    </div>
+  )
+}
+
 export default function OrgPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const [d, setD] = useState<Data | null>(null)
+  const router = useRouter()
   const [q, setQ] = useState('')
+  const [kq, setKq] = useState('')
+  const [adding, setAdding] = useState(false)
   const load = useCallback(() => api<Data>(`/api/pages/orgs/${id}`).then(setD).catch(() => {}), [id])
   useEffect(() => { load() }, [load])
   if (!d) return <Spinner />
@@ -57,28 +107,77 @@ export default function OrgPage({ params }: { params: Promise<{ id: string }> })
   const stores = d.stores.filter((s) => s.status === 'ok' && (!q.trim() || `${s.name} ${s.pref ?? ''} ${s.customer_id}`.toLowerCase().includes(q.trim().toLowerCase())))
   const loginsWithPages = d.logins.length > 1
   const unassigned = d.unassigned_sheet_ids.map((i) => pageOf.get(i)!).filter(Boolean)
-  const groups = [...new Map(d.pages.map((p) => [p.group_id, p.group_name])).entries()]
+  const isHq = d.org.type === 'hq'
+  const kids = d.children.filter((c) => !kq.trim() || `${c.name} ${c.store_sample.join(' ')} ${c.pages.map((p) => p.name).join(' ')}`.toLowerCase().includes(kq.trim().toLowerCase()))
+  // 専用ページのまとまり（自分の分＋下の会社の分）
+  const groups = [...new Map([...d.pages, ...d.children.flatMap((c) => c.pages)].map((p) => [p.group_id, p.group_name])).entries()]
+  const liveStores = d.stores.filter((s) => s.status === 'ok' && !s.gone).length
+  const allPages = new Set([...d.pages, ...d.children.flatMap((c) => c.pages)].map((p) => p.sheet_id)).size
+
+  async function addPage() {
+    setAdding(true)
+    try {
+      const c = await api<{ id: number }>('/api/pages/companies', { method: 'POST', json: { name: d!.org.name, customer_ids: d!.logins.filter((l) => !l.gone).map((l) => l.customer_id) } })
+      toast.success('専用ページのまとまりを追加しました。続けて、注文表を作ってください')
+      router.push(`/pages/companies/${c.id}`)
+    } catch { setAdding(false) }
+  }
 
   return (
     <div className="space-y-5">
-      <Crumbs items={[{ href: '/pages/orgs', label: '会社' }, { label: d.org.name }]} />
+      <Crumbs items={[{ href: '/pages/orgs', label: '会社' }, ...(d.parent ? [{ href: `/pages/orgs/${d.parent.id}`, label: d.parent.name }] : []), { label: d.org.name }]} />
       <div className="space-y-1">
-        <h1 className="text-2xl font-bold"><EditableName value={d.org.name} onSave={(name) => patch({ name })} /></h1>
+        <h1 className="flex flex-wrap items-center gap-3 text-2xl font-bold">
+          <EditableName value={d.org.name} onSave={(name) => patch({ name })} />
+          <OrgTypeBadge type={d.org.type} className="text-sm" />
+        </h1>
         <p className="text-sm text-muted-foreground">
-          {d.org.pattern}{d.org.hq_name ? `・本部 ${d.org.hq_name}` : ''}・店舗 {d.stores.filter((s) => s.status === 'ok' && !s.gone).length}・専用ページ {d.pages.length}
+          {isHq ? `会社 ${d.children.length}・店舗 ${liveStores + d.children.reduce((a, c) => a + c.stores, 0)}・専用ページ ${allPages}` : `${d.org.pattern}・店舗 ${liveStores}・専用ページ ${d.pages.length}`}
         </p>
+        {!isHq && <ParentSetter parent={d.parent} onSave={(parent) => patch({ parent })} />}
       </div>
 
-      {d.hints.map((h) => (
-        <div key={h.id} className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-          {h.kind === 'agent' ? 'この会社は、ほかの会社の代わりに発注している（代行）かもしれません。' : 'ほかに、同じ会社かもしれない登録があります。'}
-          {h.status === 'escalated' ? '（平岡に連携済み）' : <>　<Link href="/pages/inbox" className="underline">確認待ちで見る</Link></>}
-        </div>
-      ))}
+      {/* 同じ種類の知らせは1つにまとめる */}
+      {(['same', 'agent'] as const).map((kind) => {
+        const hs = d.hints.filter((h) => (h.kind === 'agent') === (kind === 'agent'))
+        if (!hs.length) return null
+        return (
+          <div key={kind} className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            {kind === 'agent' ? 'この会社は、ほかの会社の代わりに発注している（代行）かもしれません。' : `ほかに、同じ会社かもしれない登録があります${hs.length > 1 ? `（${hs.length}件）` : ''}。`}
+            {hs.every((h) => h.status === 'escalated') ? '（平岡に連携済み）' : <>　<Link href="/pages/inbox" className="underline">確認待ちで見る</Link></>}
+          </div>
+        )
+      })}
 
+      {isHq && (
+        <section className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">この本部の会社</h2>
+            {d.children.length > 12 && <Input value={kq} onChange={(e) => setKq(e.target.value)} placeholder="会社名・店舗名・ページ名で絞り込む" className="h-8 w-64" />}
+          </div>
+          <div className="rounded-lg border bg-background">
+            {kids.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">{d.children.length ? '見つかりませんでした。' : 'まだ会社がありません。会社の画面で「本部を決める」から、この本部を選んでください。'}</p>}
+            {kids.map((c) => (
+              <Link key={c.id} href={`/pages/orgs/${c.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3 last:border-b-0 hover:bg-muted/40">
+                <div className="min-w-[220px] flex-1">
+                  <div className="font-medium">{c.name}</div>
+                  <div className="truncate text-xs text-muted-foreground">店舗 {c.stores}{c.stores > 1 && c.store_sample.length ? `・${c.store_sample.join('、')}${c.stores > c.store_sample.length ? ' ほか' : ''}` : ''}</div>
+                </div>
+                <div className="flex max-w-[560px] flex-wrap justify-end gap-1.5">
+                  {c.pages.map((p) => <PageTag key={p.sheet_id} p={p} />)}
+                  {c.pages.length === 0 && <span className="text-xs text-muted-foreground">専用ページなし</span>}
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {(!isHq || d.stores.length > 0) && (
       <section className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">店舗と専用ページ</h2>
+          <h2 className="font-semibold">{isHq ? '本部じたいの店舗と専用ページ' : '店舗と専用ページ'}</h2>
           {d.stores.length > 12 && <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="店舗名で絞り込む" className="h-8 w-56" />}
         </div>
         <div className="rounded-lg border bg-background">
@@ -102,6 +201,7 @@ export default function OrgPage({ params }: { params: Promise<{ id: string }> })
           ))}
         </div>
       </section>
+      )}
 
       {unassigned.length > 0 && (
         <section className="space-y-2">
@@ -111,14 +211,18 @@ export default function OrgPage({ params }: { params: Promise<{ id: string }> })
         </section>
       )}
 
-      {groups.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="font-semibold">専用ページを追加・まとめて直す</h2>
-          <div className="flex flex-wrap gap-2 text-sm">
-            {groups.map(([gid, name]) => <Link key={gid} href={`/pages/companies/${gid}`} className="rounded-md border bg-background px-3 py-1.5 hover:bg-muted">{name} の専用ページを開く</Link>)}
-          </div>
-        </section>
-      )}
+      <section className="space-y-2">
+        <h2 className="font-semibold">専用ページを追加・まとめて直す</h2>
+        <div className="flex flex-wrap gap-2 text-sm">
+          {groups.map(([gid, name]) => <Link key={gid} href={`/pages/companies/${gid}`} className="rounded-md border bg-background px-3 py-1.5 hover:bg-muted">{name} の専用ページを開く</Link>)}
+          {!isHq && d.logins.some((l) => !l.gone) && (
+            <Button variant="outline" size="sm" disabled={adding} onClick={addPage}>
+              {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}この会社の専用ページを追加
+            </Button>
+          )}
+        </div>
+        {isHq && groups.length === 0 && <p className="text-xs text-muted-foreground">専用ページは、下の会社を開いて追加します。</p>}
+      </section>
 
       {loginsWithPages && (
         <section className="space-y-2">

@@ -1,8 +1,9 @@
 import { withDp } from '@/lib/dp/api'
-import { listOrgs } from '@/lib/org/service'
+import { listOrgs, type OrgType } from '@/lib/org/service'
 
-/** 会社一覧（会社名・店舗名・会員IDで探す） */
+/** 会社一覧（会社名・店舗名・会員IDで探す。type で 本部／複数店舗／1店舗 に絞る） */
 export async function GET(request: Request) {
-  const q = new URL(request.url).searchParams.get('q') ?? undefined
-  return withDp(() => listOrgs(q))
+  const sp = new URL(request.url).searchParams
+  const t = sp.get('type')
+  return withDp(() => listOrgs(sp.get('q') ?? undefined, t === 'hq' || t === 'multi' || t === 'single' ? (t as OrgType) : undefined, sp.get('flat') === '1'))
 }
