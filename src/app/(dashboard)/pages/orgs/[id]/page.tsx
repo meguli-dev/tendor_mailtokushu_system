@@ -170,7 +170,7 @@ export default function OrgPage({ params }: { params: Promise<{ id: string }> })
                   <div key={st.id} className="border-b px-4 py-3 pl-8 last:border-b-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <Store className="h-4 w-4 text-muted-foreground" />
-                      <span className="font-medium">{st.name}</span>
+                      <Link href={`/pages/stores/${st.customer_id}`} className="font-medium hover:underline">{st.name}</Link>
                       <span className="text-xs text-muted-foreground">{st.pref ? `${st.pref}・` : ''}発注する会員 {st.customer_id}</span>
                     </div>
                     <PagesUnder pages={st.pages} from={from} />
@@ -205,8 +205,9 @@ export default function OrgPage({ params }: { params: Promise<{ id: string }> })
                   {s.gone && <span className="ml-2 rounded-full border px-1.5 text-xs font-normal">無効（容器ナビにありません）</span>}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {s.pref ? `${s.pref}・` : ''}<Link href={`/pages/stores/${s.customer_id}`} className="hover:underline">発注する会員 {s.customer_id}</Link>
+                  {s.pref ? `${s.pref}・` : ''}発注する会員 {s.customer_id}
                 </span>
+                <Link href={`/pages/stores/${s.customer_id}`} className="ml-auto inline-flex items-center gap-0.5 text-sm text-muted-foreground hover:text-foreground hover:underline">店舗の画面を開く<ChevronRight className="h-4 w-4" /></Link>
               </div>
               <PagesUnder pages={s.sheet_ids.map((i) => pageOf.get(i)).filter((p): p is NonNullable<typeof p> => !!p)} from={from} />
             </div>

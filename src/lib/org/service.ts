@@ -394,6 +394,16 @@ export async function orgDetail(id: number) {
   }
 }
 
+/** その会員（ログイン）の置き場所：本部 → 会社、と、その会員で発注する店舗の名前 */
+export async function placeOfLogin(customerId: number) {
+  const [o] = await d1All<{ id: number; name: string; parent_id: number | null; parent_name: string | null }>(
+    `SELECT o.id, o.name, p.id parent_id, p.name parent_name FROM dp_logins l JOIN dp_orgs o ON o.id = l.org_id
+     LEFT JOIN dp_orgs p ON p.id = o.parent_id AND p.merged_into IS NULL WHERE l.customer_id = ? AND l.status = 'ok'`, [customerId])
+  if (!o) return null
+  const stores = await d1All<{ name: string }>(`SELECT name FROM dp_stores WHERE customer_id = ? AND status = 'ok' AND gone_at IS NULL ORDER BY name`, [customerId])
+  return { org: { id: o.id, name: o.name }, parent: o.parent_id ? { id: o.parent_id, name: o.parent_name ?? '' } : null, stores: stores.map((x) => x.name) }
+}
+
 /** 店舗一覧。q は店舗名・都道府県・会社名・会員ID */
 export async function listStores(q?: string) {
   const rows = await d1All<{ id: number; name: string; pref: string | null; customer_id: number; destination_id: number | null; org_id: number; org_name: string; gone_at: string | null }>(

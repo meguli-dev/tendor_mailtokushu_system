@@ -120,7 +120,12 @@ export async function storeDetail(customerId: number) {
   const c = cust.get(customerId)
   return {
     customer: { customer_id: customerId, comp_name: c?.comp_name ?? `（Bカート未取り込み #${customerId}）`, department: c?.department ?? null, pref: c?.pref ?? null },
-    companies: linkRows.map((l) => ({ company_id: l.company_id, name: l.dp_companies?.name ?? '', role: l.role, price_list: listOf(l.company_id).use?.name ?? '標準' })),
+    companies: linkRows.map((l) => ({
+      company_id: l.company_id, name: l.dp_companies?.name ?? '', role: l.role, price_list: listOf(l.company_id).use?.name ?? '標準',
+      // 店舗の画面で価格グループを選べるように、そのまとまりの価格グループをぜんぶ返す
+      price_list_id: listOf(l.company_id).use?.id ?? null,
+      price_lists: lists.filter((p) => p.company_id === l.company_id).map((p) => ({ id: p.id, name: p.name, is_default: p.is_default })),
+    })),
     sheets: [...sheets.values()].sort((a, b) => Number(a.hidden) - Number(b.hidden) || a.company_id - b.company_id || a.id - b.id).map((s) => {
       const { def, use } = listOf(s.company_id)
       return {
