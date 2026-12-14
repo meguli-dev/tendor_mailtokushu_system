@@ -2,7 +2,7 @@
 
 import { use, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowRightLeft, CheckCircle2, ChevronRight, Download, Eye, EyeOff, ExternalLink, Loader2, Plus, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react'
+import { AlertTriangle, ArrowRightLeft, CheckCircle2, ChevronRight, Copy, Download, Eye, EyeOff, ExternalLink, Loader2, Plus, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toast } from 'sonner'
@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 
 const ACTION_LABEL: Record<string, string> = {
   'sheet.create': '注文表を作成', 'sheet.update': '注文表を変更', 'line.add': '商品を追加', 'line.update': '商品を変更（名前・送料・画像など）', 'line.fix_images': '旧ドメインの画像を直す', 'line.remove': '商品を外す',
-  'sheet.hide': 'ページを非表示', 'sheet.show': 'ページを表示', 'sheet.refresh': 'Bカートから取り込み直し', 'sheet.move': '企業を移動',
+  'sheet.hide': 'ページを非表示', 'sheet.show': 'ページを表示', 'sheet.refresh': 'Bカートから取り込み直し', 'sheet.move': '企業を移動', 'sheet.copy': 'コピーして作成',
   'price.set': '価格を変更', 'apply.ok': 'Bカートに反映', 'apply.partial': '反映（一部失敗）', 'apply.error': '反映失敗',
 }
 const VIA_LABEL: Record<string, string> = { screen: '画面', mcp: 'Claude', gpt: 'GPT', system: '自動' }
@@ -34,6 +34,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
   const router = useRouter()
   const [confirming, setConfirming] = useState<'refresh' | 'delete' | 'cancel' | null>(null)
   const [moving, setMoving] = useState(false)
+  const [copying, setCopying] = useState(false)
   const [previewing, setPreviewing] = useState(false)
   const [imgLine, setImgLine] = useState<SheetLine | null>(null)
   const [s, setS] = useState<SheetDetail | null>(null)
@@ -122,6 +123,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
                 <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>やめる</Button>
               </span>
             : <Button size="sm" variant="outline" onClick={() => setConfirming('refresh')}><Download className="h-3.5 w-3.5" />Bカートの今の内容で取り込み直す</Button>)}
+          <Button size="sm" variant="outline" onClick={() => setCopying(true)}><Copy className="h-3.5 w-3.5" />このページをコピー</Button>
           <Button size="sm" variant="outline" onClick={() => setMoving(true)}><ArrowRightLeft className="h-3.5 w-3.5" />別の企業に移す</Button>
           {!s.bcart_product_id && (confirming === 'delete'
             ? <span className="flex items-center gap-1 text-xs">この下書きを削除します。
@@ -132,6 +134,11 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
         </div>
         {s.hidden && <p className="flex items-center gap-2 rounded-md bg-muted p-2 text-sm text-muted-foreground"><EyeOff className="h-4 w-4" />このページは非表示です（反映するとBカートでも非表示になります）。お客様には見えません。</p>}
       </div>
+      <CopyDialog key={copying ? 'open' : 'closed'} open={copying} onOpenChange={setCopying} sheet={s}
+        onCopy={async (name, customerIds) => {
+          const made = await api<SheetDetail>(`/api/pages/sheets/${id}`, { method: 'POST', json: { action: 'copy', name, customer_ids: customerIds } })
+          setCopying(false); toast.success('コピーを下書きで作りました。商品を直してから反映してください'); router.push(`/pages/sheets/${made.id}`)
+        }} />
       <MoveDialog open={moving} onOpenChange={setMoving} currentCompanyId={s.company.id}
         onMove={async (companyId) => { await act({ action: 'move', company_id: companyId }); setMoving(false); toast.success('別の企業に移しました') }} />
 
@@ -412,6 +419,48 @@ function ProductSearch({ onAdd }: { onAdd: (s: CatalogHit) => Promise<void> }) {
         </div>
       )}
     </div>
+  )
+}
+
+function CopyDialog({ open, onOpenChange, sheet, onCopy }: { open: boolean; onOpenChange: (v: boolean) => void; sheet: SheetDetail; onCopy: (name: string, customerIds: number[]) => Promise<void> }) {
+  const [name, setName] = useState(`${sheet.name}（コピー）`)
+  const [picked, setPicked] = useState<number[]>([])
+  const [busy, setBusy] = useState(false)
+  const n = sheet.lines.filter((l) => !l.removed_at).length
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>このページをコピー</DialogTitle>
+          <DialogDescription>商品 {n} 件と単価・画像を写して、下書きを作ります。容器ナビには、反映するまで出ません。元のページは変わりません。</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <label className="block space-y-1 text-sm"><span className="font-medium">ページの名前</span>
+            <Input value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <div className="space-y-1 text-sm">
+            <p className="font-medium">コピーを見せる会員<span className="ml-2 text-xs font-normal text-muted-foreground">あとからでも変えられます</span></p>
+            <div className="max-h-56 space-y-1 overflow-y-auto rounded-md border p-2">
+              {sheet.stores.map((st) => (
+                <label key={st.customer_id} className="flex items-center gap-2">
+                  <input type="checkbox" checked={picked.includes(st.customer_id)}
+                    onChange={(e) => setPicked(e.target.checked ? [...picked, st.customer_id] : picked.filter((x) => x !== st.customer_id))} />
+                  <span>{storeLabel(st)}</span>
+                  {sheet.visible_customer_ids.includes(st.customer_id) && <span className="text-xs text-muted-foreground">元のページも見えている</span>}
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">元のページも見えている会員を選ぶと、その会員には両方のページが並びます。入れ替えるときは、元のページの「見せる会員」から外してください。</p>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>やめる</Button>
+          <Button disabled={busy || !name.trim()} onClick={async () => { setBusy(true); try { await onCopy(name.trim(), picked) } catch { /* toast済み */ } finally { setBusy(false) } }}>
+            {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}コピーを作る
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

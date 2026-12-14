@@ -4,7 +4,7 @@ import type { DpCtx } from './errors'
 import type { companyActionSchema, sheetActionSchema } from './schemas'
 import { refreshSheet } from './importer'
 import {
-  addLines, fixOldImages, moveSheet, setSheetHidden, addStores, createPriceList, createSheet, deletePriceList, getCompany, getSheet, removeLine, removeStore,
+  addLines, copySheet, fixOldImages, moveSheet, setSheetHidden, addStores, createPriceList, createSheet, deletePriceList, getCompany, getSheet, removeLine, removeStore,
   renamePriceList, setPrices, updateLine, updateStore,
 } from './service'
 
@@ -31,6 +31,7 @@ export async function runSheetAction(sheetId: number, a: z.infer<typeof sheetAct
     case 'refresh': return refreshSheet(sheetId, ctx)
     case 'fix_old_images': return fixOldImages(sheetId, ctx)
     case 'move': return moveSheet(sheetId, a.company_id, ctx)
+    case 'copy': return copySheet(sheetId, { name: a.name, customer_ids: a.customer_ids }, ctx)
   }
   return getSheet(sheetId)
 }

@@ -532,6 +532,33 @@ export async function deleteSheet(id: number, ctx: DpCtx) {
 }
 
 /**
+ * 注文表をコピーして、同じ企業に下書きを作る（一部の店舗だけ商品を変えたいとき用）
+ *   商品・画像・全部の価格表の単価を写す。Bカートとのひも付けは写さない（反映すると新しい商品になる）。外した行は写さない
+ */
+export async function copySheet(id: number, input: { name?: string; customer_ids?: number[] }, ctx: DpCtx) {
+  const src = await getSheet(id)
+  const storeIds = new Set(src.stores.map((s) => s.customer_id))
+  const ids = [...new Set(input.customer_ids ?? [])]
+  const outside = ids.filter((i) => !storeIds.has(i))
+  if (outside.length) throw new DpError(`この企業の店舗ではない会員があります: ${outside.join(', ')}`)
+  const sheet = must(await db().from('dp_sheets').insert({
+    company_id: src.company_id, name: input.name?.trim() || `${src.name}（コピー）`, kind: src.kind, created_by: ctx.memberId,
+  }).select('id').single(), '注文表のコピー') as { id: number }
+  if (ids.length) await db().from('dp_sheet_stores').insert(ids.map((i) => ({ sheet_id: sheet.id, customer_id: i })))
+  for (const l of src.lines.filter((x) => !x.removed_at)) {
+    const line = must(await db().from('dp_sheet_lines').insert({
+      sheet_id: sheet.id, source_set_id: l.source_set_id, name: l.name, quantity: l.quantity, unit: l.unit, maker_code: l.maker_code,
+      shipping_group_id: l.shipping_group_id, shipping_size: l.shipping_size, tax_type_id: l.tax_type_id,
+      freight: l.freight, freight_maker: l.freight_maker, sort: l.sort, description: l.description,
+    }).select('id').single(), '行のコピー') as { id: number }
+    const rows = Object.entries(l.prices).map(([pl, v]) => ({ line_id: line.id, price_list_id: Number(pl), unit_price: v }))
+    if (rows.length) await db().from('dp_prices').insert(rows)
+  }
+  await logEvent(ctx, 'sheet.copy', { company_id: src.company_id, sheet_id: sheet.id }, { from_sheet_id: id, from_name: src.name, customer_ids: ids })
+  return getSheet(sheet.id)
+}
+
+/**
  * 注文表を別の企業に移す（取り込み時の企業のまとめ方を直す用）
  *   見せる店舗は移す先の企業の店舗に追加する。価格は 標準→標準、それ以外は同じ名前の価格表（無ければ作る）に付け替える
  */

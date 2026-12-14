@@ -51,6 +51,7 @@ export const sheetActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('refresh') }),
   z.object({ action: z.literal('fix_old_images') }),
   z.object({ action: z.literal('move'), company_id: id }),
+  z.object({ action: z.literal('copy'), name: z.string().trim().max(200).optional(), customer_ids: ids.optional() }),
 ])
 
 export const applySchema = z.object({ token: z.string().min(6) })
