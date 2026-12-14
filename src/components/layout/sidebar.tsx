@@ -56,8 +56,14 @@ export function Sidebar({ salesOnly = false }: { salesOnly?: boolean }) {
 
   async function handleLogout() {
     await fetch('/api/auth/logout', { method: 'POST' })
-    router.push('/login')
-    router.refresh()
+    // メール認証（Cloudflare Access）の側も切らないと、すぐ入り直した扱いになる
+    const local = ['localhost', '127.0.0.1'].includes(window.location.hostname)
+    if (local) {
+      router.push('/login')
+      router.refresh()
+    } else {
+      window.location.href = '/cdn-cgi/access/logout'
+    }
   }
 
   return (
