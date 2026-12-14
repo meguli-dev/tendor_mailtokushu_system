@@ -61,7 +61,7 @@ export default function LoginPage() {
               </div>
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
               <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? '送信中…' : 'コードをメールで送る'}
+                {loading ? '送信中…' : 'ログイン'}
               </Button>
             </form>
           ) : (
