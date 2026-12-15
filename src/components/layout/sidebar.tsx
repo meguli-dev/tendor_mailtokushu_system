@@ -47,7 +47,7 @@ const GROUPS: Group[] = [
   },
 ]
 
-export function Sidebar({ salesOnly = false }: { salesOnly?: boolean }) {
+export function Sidebar({ salesOnly = false, envLabel = '' }: { salesOnly?: boolean; envLabel?: string }) {
   const router = useRouter()
   const pathname = usePathname()
   const groups = salesOnly ? GROUPS.filter((g) => g.sales) : GROUPS
@@ -64,6 +64,8 @@ export function Sidebar({ salesOnly = false }: { salesOnly?: boolean }) {
       <Link href={salesOnly ? '/members' : '/'} className="flex h-14 items-center border-b px-5 font-bold whitespace-nowrap">
         容器なび 業務ポータル
       </Link>
+      {/* ステージングなど、本番でない環境はひと目で分かるようにする */}
+      {envLabel && <div className="border-b bg-amber-100 px-5 py-1.5 text-xs font-medium text-amber-900">{envLabel}（テスト用の会員だけ）</div>}
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
         {groups.map((g) => (
           <div key={g.title}>

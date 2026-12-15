@@ -1,4 +1,5 @@
 import { Sidebar } from '@/components/layout/sidebar'
+import { envLabel } from '@/lib/dp/scope'
 import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -15,7 +16,7 @@ export default async function DashboardLayout({
 
   return (
     <div className="flex min-h-screen bg-muted/30">
-      <Sidebar salesOnly={salesOnly} />
+      <Sidebar salesOnly={salesOnly} envLabel={envLabel()} />
       <main className="min-w-0 flex-1 px-6 py-6">
         <div className="mx-auto max-w-7xl">{children}</div>
       </main>

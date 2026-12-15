@@ -50,3 +50,4 @@ supabase/.temp/
 .open-next
 .wrangler
 .dev.vars
+.staging-build/

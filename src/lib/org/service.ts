@@ -8,6 +8,7 @@
  *   - 同じ企業かも・代行かもは候補として出す。企業の統合はしない（平岡に連携）
  */
 import { d1All, d1Batch } from '@/lib/d1/server-db'
+import { syncScope } from '@/lib/dp/scope'
 import { bcartAll, type BcartCustomer, type BcartDestination } from '@/lib/dp/bcart'
 import { DpError, type DpCtx } from '@/lib/dp/errors'
 import { syncCustomers } from '@/lib/dp/sync'
@@ -38,8 +39,9 @@ function insertMany(head: string, tail: string, rows: unknown[][]): Stmt[] {
 // =============================================================
 /** 会員と配送先を読み込み、写しを更新する。消えたものには目印を付ける（消さない） */
 export async function syncBcart() {
-  const customers = await bcartAll<BcartCustomer>('customers', 'customers')
-  const dests = await bcartAll<BcartDestination>('other_addresses', 'other_addresses')
+  const scope = syncScope()
+  const customers = (await bcartAll<BcartCustomer>('customers', 'customers')).filter((c) => !scope || scope.has(c.id))
+  const dests = (await bcartAll<BcartDestination>('other_addresses', 'other_addresses')).filter((d) => !scope || scope.has(d.customer_id))
   const t = now()
   await syncCustomers(customers)
 

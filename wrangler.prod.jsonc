@@ -1,0 +1,20 @@
+{
+  // 本番の業務ポータル。実際のお客様のデータが入ったデータベース（tendor-portal）につなぐ。
+  // ステージング（wrangler.jsonc、tendor-portal.meguli.workers.dev）とは、データベースも Worker も別。
+  // 出し方: npx opennextjs-cloudflare build && npx wrangler deploy -c wrangler.prod.jsonc
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tendor-portal-prod",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "tendor-portal", "database_id": "2f2058a9-d372-47b6-95e6-b78766e2c30c" }
+  ],
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "tendor-portal-prod" }],
+  "images": { "binding": "IMAGES" },
+  // 毎朝6時（JST）に会員・配送先の読み込みと、新しい会員のお知らせ
+  "triggers": { "crons": ["0 21 * * *"] },
+  "limits": { "cpu_ms": 300000 },
+  "observability": { "enabled": true }
+}
