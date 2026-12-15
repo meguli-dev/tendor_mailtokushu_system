@@ -6,7 +6,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { bcartAll, makerCodeOf, productImagesOf, type BcartCustomer, type BcartProduct, type BcartSet } from './bcart'
 import { DEDICATED_CATEGORY_IDS } from './constants'
-import { productInScope, syncScope } from './scope'
+import { loadScope, productInScope } from './scope'
 
 async function upsertChunks(table: string, rows: Record<string, unknown>[]) {
   const db = createAdminClient()
@@ -17,7 +17,7 @@ async function upsertChunks(table: string, rows: Record<string, unknown>[]) {
 }
 
 export async function syncCustomers(given?: BcartCustomer[]) {
-  const scope = syncScope()
+  const scope = await loadScope()
   const all = given ?? await bcartAll<BcartCustomer>('customers', 'customers')
   const list = scope ? all.filter((c) => scope.has(c.id)) : all
   const now = new Date().toISOString()
@@ -66,7 +66,7 @@ export function setRow(s: BcartSet, p: Pick<BcartProduct, 'name' | 'flag' | 'cat
 export async function syncCatalog() {
   const products = await bcartAll<BcartProduct>('products', 'products', { fields: 'id,name,category_id,flag,visible_customer_id,image,sub_images' })
   const byId = new Map(products.map((p) => [p.id, p]))
-  const scope = syncScope()
+  const scope = await loadScope()
   const sets = (await bcartAll<BcartSet>('product_sets', 'product_sets')).filter((x) => productInScope(byId.get(x.product_id)?.visible_customer_id, scope))
   const now = new Date().toISOString()
   await upsertChunks('dp_bcart_sets', sets.map((s) => setRow(s, byId.get(s.product_id), now)))

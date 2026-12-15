@@ -11,11 +11,13 @@ import { api, fmtDateTime, useMe } from '@/components/pages/shared'
 import { SearchBox, Spinner } from '@/components/pages/search-list'
 import { OrgTypeBadge, ORG_TYPE_LABEL } from '@/components/pages/org-type'
 import type { counts, hqOverview, listOrgs, OrgType } from '@/lib/org/service'
+import type { listScope, ScopeCandidate } from '@/lib/dp/scope'
 
 type Data = Awaited<ReturnType<typeof listOrgs>>
 type Counts = Awaited<ReturnType<typeof counts>>
 type Hq = Awaited<ReturnType<typeof hqOverview>>
 type Candidate = Hq['candidates'][number]
+type Scope = Awaited<ReturnType<typeof listScope>>
 
 export default function OrgsPage() {
   const me = useMe()
@@ -79,6 +81,8 @@ export default function OrgsPage() {
         )}
       </div>
 
+      {me?.role === 'admin' && <TestCustomers onChanged={(counts) => { if (counts) setC(counts); load(q.trim(), type); loadHq() }} />}
+
       {empty ? (
         <div className="space-y-3 rounded-lg border bg-background p-6 text-sm">
           <p>まだ企業が登録されていません。容器ナビの今の会員を読み込んで、企業と店舗に登録します（数分かかります。容器ナビには書き込みません）。</p>
@@ -123,6 +127,74 @@ export default function OrgsPage() {
             </div>
           )}
         </>
+      )}
+    </div>
+  )
+}
+
+/** ステージングだけ：容器ナビのテスト用の会員を、会員IDで追加する。本番では出ない */
+function TestCustomers({ onChanged }: { onChanged: (counts?: Counts) => void }) {
+  const [scope, setScope] = useState<Scope | null>(null)
+  const [id, setId] = useState('')
+  const [found, setFound] = useState<ScopeCandidate | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { api<Scope>('/api/pages/orgs/scope', { silent: true }).then(setScope).catch(() => {}) }, [])
+  if (!scope?.enabled) return null
+
+  const post = <T,>(action: 'check' | 'add' | 'remove', customer_id: number) =>
+    api<T>('/api/pages/orgs/scope', { method: 'POST', json: { action, customer_id }, silent: true })
+  async function run(fn: () => Promise<void>) {
+    setBusy(true)
+    try { await fn() } catch (e) { toast.error(e instanceof Error ? e.message : 'できませんでした') } finally { setBusy(false) }
+  }
+  const check = () => run(async () => {
+    const n = Number(id.trim())
+    if (!Number.isInteger(n) || n <= 0) throw new Error('会員IDを数字で入れてください')
+    setFound(await post<ScopeCandidate>('check', n))
+  })
+  const add = () => run(async () => {
+    if (!found) return
+    const t = toast.loading('追加して、容器ナビから読み込んでいます（容器ナビには書き込みません）')
+    try {
+      const r = await post<{ scope: Scope; counts: Counts }>('add', found.customer_id)
+      setScope(r.scope); setFound(null); setId('')
+      toast.success('追加しました。下の一覧に出ます', { id: t })
+      onChanged(r.counts)
+    } catch (e) { toast.dismiss(t); throw e }
+  })
+  const remove = (customerId: number) => run(async () => {
+    const r = await post<{ scope: Scope }>('remove', customerId)
+    setScope(r.scope)
+    toast.success('外しました。次から読み込まれません（読み込み済みの企業・店舗は残ります）')
+  })
+
+  return (
+    <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
+      <div>
+        <div className="font-medium">テスト用の会員</div>
+        <p className="text-xs text-muted-foreground">ステージングでは、ここにある会員だけを容器ナビから読み込みます。テスト用の会員を容器ナビで作ったら、会員IDを入れて追加してください（会社名か部署名に「テスト」がある会員だけ追加できます）。</p>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {scope.customers.map((s) => (
+          <span key={s.customer_id} className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1">
+            <span className="font-mono text-xs">{s.customer_id}</span>{s.name && <span>{s.name}</span>}
+            {!s.fixed && <button className="text-xs text-muted-foreground underline hover:text-destructive" disabled={busy} onClick={() => remove(s.customer_id)}>外す</button>}
+          </span>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input className="w-40 bg-background" inputMode="numeric" placeholder="会員ID" value={id}
+          onChange={(e) => { setId(e.target.value); setFound(null) }} onKeyDown={(e) => { if (e.key === 'Enter') check() }} />
+        <Button variant="outline" size="sm" disabled={busy || !id.trim()} onClick={check}>{busy && !found && <Loader2 className="h-4 w-4 animate-spin" />}容器ナビで確かめる</Button>
+      </div>
+      {found && (
+        <div className="space-y-2 rounded-md border bg-background p-3">
+          <div><span className="font-mono text-xs">{found.customer_id}</span> <span className="font-medium">{found.comp_name || '（会社名なし）'}</span>{found.department && <span> {found.department}</span>}
+            <span className="ml-2 text-xs text-muted-foreground">{[found.pref, found.parent_name && `親会員 ${found.parent_name}`].filter(Boolean).join('・')}</span></div>
+          {found.ok
+            ? <Button size="sm" disabled={busy} onClick={add}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}この会員を追加する</Button>
+            : <p className="text-destructive">{found.reason}</p>}
+        </div>
       )}
     </div>
   )

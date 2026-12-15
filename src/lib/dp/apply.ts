@@ -21,6 +21,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { bcart, BcartError, createdId, getProduct, getSetsOfProduct, MAKER_FIELD_ID, STOCK_VIEW_ID, type BcartProduct, type BcartSet, type BcartSpecialPrice } from './bcart'
 import { NEW_PAGE_DEFAULTS, SHEET_KINDS } from './constants'
 import { imagesIn } from './images'
+import { loadScope } from './scope'
 import { DpError, type DpCtx } from './errors'
 import { getSheet, logEvent, type SheetDetail, type SheetLine } from './service'
 import { setRow } from './sync'
@@ -28,9 +29,11 @@ import { setRow } from './sync'
 const idList = (s: string | null | undefined) => (s || '').split(',').map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0)
 /** 新しく作るページに必ず追加する会員（社内確認用）。既存ページの表示先は今のまま残す */
 const newPageIds = () => idList(process.env.DP_NEW_PAGE_CUSTOMER_IDS ?? '10000,10001')
-function allowedIds(): '*' | Set<number> {
+async function allowedIds(): Promise<'*' | Set<number>> {
   const v = (process.env.DP_APPLY_ALLOWED_CUSTOMER_IDS ?? '12737').trim()
-  return v === '*' ? '*' : new Set(idList(v))
+  if (v === '*') return '*'
+  // ステージングでは、画面から追加したテスト用の会員にも反映できる
+  return new Set([...idList(v), ...((await loadScope()) ?? [])])
 }
 
 type SpecialMap = Record<string, BcartSpecialPrice>
@@ -90,7 +93,7 @@ export async function buildPlan(sheetId: number): Promise<Plan> {
 
   // ---- 反映できるか ----
   let blocked: string | null = null
-  const allow = allowedIds()
+  const allow = await allowedIds()
   if (!sheet.visible_customer_ids.length) blocked = '見せる店舗が選ばれていません'
   else if (!active.length && !sheet.bcart_product_id) blocked = '商品が1つもありません'
   else if (allow !== '*') {
