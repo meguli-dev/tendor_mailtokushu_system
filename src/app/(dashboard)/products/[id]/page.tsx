@@ -113,7 +113,7 @@ export default function ProductRegisterPage({ params }: { params: Promise<{ id: 
 
       {opt?.test_mode && (
         <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          いまは試験中です。ここから登録した通常商品は、公開しても試験用の会員にしか見えません。
+          いまは試験中です。ここから登録した通常商品は、公開しても試験用の会員にしか見えません（ログインしていない人や検索エンジン、ほかの会員には出ません）。
         </p>
       )}
 

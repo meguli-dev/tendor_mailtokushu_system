@@ -21,6 +21,25 @@ const PRODUCT_MAKER_FIELD_ID = 4   // 商品のカスタム項目「メーカー
 const PRODUCT_HEAT_FIELD_ID = 5    // 商品のカスタム項目「耐熱・レンジ」
 /** 新しく作る通常商品の既定値。最近の通常商品300件の多数派に合わせた */
 const VIEW_GROUP_FILTER = '1,5'
+/**
+ * 試験中に作る通常商品の「見せない閲覧グループ」。非会員・通常会員と、いまある閲覧グループすべてに見せない。
+ * visible_customer_id は「見せる会員を追加する」だけで、ほかの人から隠す働きはない（隠すのは view_group_filter）。
+ * これを入れないと、公開したときに一般の人と検索エンジンにも見えてしまう（未ログインで 200 が返る）。
+ * 全部に見せない設定なら、未ログインでは 404 になる。閲覧グループは増えることがあるので、そのつど読む。
+ */
+async function hideFromAllFilter(): Promise<string> {
+  const json = await bcart<{ view_groups?: Array<{ id: number | string }> }>('GET', '/view_groups?limit=100')
+  const ids = (json.view_groups ?? []).map((g) => Number(g.id)).filter((n) => Number.isInteger(n) && n > 0).sort((x, y) => x - y)
+  if (!ids.length) throw new DpError('容器ナビの閲覧グループを読めませんでした。時間をおいてやり直してください', 502)
+  return ['非会員', '通常会員', ...ids].join(',')
+}
+/** ログインしていない人が開いたときの応答（404 なら見えていない＝検索エンジンにも出ない）。開けなかったときは null */
+async function publicStatus(productId: number): Promise<number | null> {
+  try {
+    const res = await fetch(`https://youki-navi.com/product.php?id=${productId}`, { redirect: 'follow', headers: { 'User-Agent': 'tendor-portal-visibility-check' }, signal: AbortSignal.timeout(20_000) })
+    return res.status
+  } catch (e) { console.warn('[dp] 公開ページの確認に失敗', e); return null }
+}
 const CAUTION = '掲載画像と実際の商品とでは色合いや質感・サイズ感等異なる場合がございます。\r\n在庫品以外は,メーカー直送もしくはお取り寄せ後の出荷となります。<br>\r\nご注文確定後は、誤発注など<font color="red">お客様都合による\r\nキャンセルはお受けできません</font>ので十分ご注意ください。<br>\r\n北海道・沖縄・離島につきましては個口ごとに別途送料が発生いたします。<br> \r\n<font color="red">AM11：00以降のご注文は原則\r\n翌営業日以降のお取扱いとなります。</font> <br>\r\n直送品・お取り寄せ品等、各メーカーの締め時間により\r\n翌営業日以降のお取り扱いとなる場合が御座います。'
 
 const idList = (s: string | null | undefined) => (s || '').split(',').map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0)
@@ -158,11 +177,11 @@ export async function deleteDraft(id: number, ctx: DpCtx) {
 // =============================================================
 const makerCode = (d: DraftData, s: DraftSet) => (s.maker_code ? `${d.maker}　${s.maker_code}` : '')
 
-function productBody(d: ProductDraft) {
+function productBody(d: ProductDraft, viewGroupFilter: string = VIEW_GROUP_FILTER) {
   const x = d.data
   return {
     name: d.name, category_id: x.category_id, catch_copy: '', size: br(x.size), sozai: br(x.sozai), caution: CAUTION,
-    view_group_filter: VIEW_GROUP_FILTER, meta_title: d.name, meta_keywords: d.name, meta_description: d.name,
+    view_group_filter: viewGroupFilter, meta_title: d.name, meta_keywords: d.name, meta_description: d.name,
     image: x.image,
     sub_images: Object.fromEntries(x.sub_images.map((s, i) => [String(i + 1), { image: s.image, caption: s.caption }])),
     customs: [{ field_id: PRODUCT_MAKER_FIELD_ID, value: x.maker }, ...(x.heat.trim() ? [{ field_id: PRODUCT_HEAT_FIELD_ID, value: br(x.heat) }] : [])],
@@ -236,14 +255,17 @@ export async function registerDraft(id: number, token: string, ctx: DpCtx) {
   let productId = d.bcart_product_id
   const failed: string[] = []
 
+  // 試験中は、非会員・通常会員・すべての閲覧グループに見せず、決めた会員だけに見せる（公開しても一般と検索エンジンには出ない）
+  const filter = test ? await hideFromAllFilter() : VIEW_GROUP_FILTER
+  const only = test ? { visible_customer_id: plan.visible_customer_ids.join(',') } : {}
   if (!productId) {
-    // 新しい商品は必ず非表示で作る。試験中は、決めた会員にだけ見える形にする
-    const json = await bcart('POST', '/products', { products: [{ ...productBody(d), flag: '非表示', ...(test ? { visible_customer_id: plan.visible_customer_ids.join(',') } : {}) }] })
+    // 新しい商品は必ず非表示で作る
+    const json = await bcart('POST', '/products', { products: [{ ...productBody(d, filter), flag: '非表示', ...only }] })
     productId = createdId(json, 'products', 'product')
     if (!productId) throw new DpError(`商品IDが返りませんでした: ${JSON.stringify(json).slice(0, 200)}`, 502)
     await d1All('UPDATE dp_product_drafts SET bcart_product_id = ?, registered_at = ?, updated_at = ? WHERE id = ?', [productId, nowIso(), nowIso(), id])
   } else {
-    await bcart('PATCH', `/products/${productId}`, productBody(d))
+    await bcart('PATCH', `/products/${productId}`, { ...productBody(d, filter), ...only })
   }
 
   const sets = d.data.sets
@@ -275,11 +297,27 @@ export async function publishDraft(id: number, visible: boolean, ctx: DpCtx) {
   const d = await getDraft(id)
   if (!d.bcart_product_id) throw new DpError('まだBカートに登録していません')
   if (d.data.sets.some((s) => !s.bcart_set_id)) throw new DpError('Bカートに登録できていないセットがあります。先に登録をやり直してください')
-  await bcart('PATCH', `/products/${d.bcart_product_id}`, { flag: visible ? '表示' : '非表示' })
+  const test = productTestMode()
+  // 試験中に公開するときは、見せない設定を入れ直してから出す（前の作りで登録した商品は、公開すると一般にも見えてしまうため）
+  let publicCheck: number | null = null
+  const guard = test && visible ? { view_group_filter: await hideFromAllFilter(), visible_customer_id: testIds().join(',') } : {}
+  await bcart('PATCH', `/products/${d.bcart_product_id}`, { ...guard, flag: visible ? '表示' : '非表示' })
+  if (test && visible) {
+    // 入れた設定が容器ナビに入っているかを読み直し、外からも実際に開いて確かめる。見える状態なら、すぐ非表示に戻す
+    const now = await getProduct(d.bcart_product_id)
+    const hiddenTo = new Set(String(now.view_group_filter ?? '').split(',').map((v) => v.trim()))
+    const settingOk = String(guard.view_group_filter).split(',').every((v) => hiddenTo.has(v))
+    publicCheck = await publicStatus(d.bcart_product_id)
+    if (!settingOk || (publicCheck !== null && publicCheck < 400)) {
+      await bcart('PATCH', `/products/${d.bcart_product_id}`, { flag: '非表示' })
+      await logEvent(ctx, 'product.publish_blocked', {}, { draft_id: id, bcart_product_id: d.bcart_product_id, name: d.name, setting_ok: settingOk, public_status: publicCheck })
+      throw new DpError('ログインしていない人にも見える状態だったので、非表示に戻しました。試験中の商品は、試験用の会員にだけ見せます')
+    }
+  }
   await d1All('UPDATE dp_product_drafts SET published_at = ?, updated_at = ? WHERE id = ?', [visible ? nowIso() : null, nowIso(), id])
   await refreshCopy(d.bcart_product_id)
-  await logEvent(ctx, visible ? 'product.publish' : 'product.unpublish', {}, { draft_id: id, bcart_product_id: d.bcart_product_id, name: d.name, test: productTestMode() })
-  return { ok: true, page_url: `https://youki-navi.com/product.php?id=${d.bcart_product_id}`, draft: await getDraft(id) }
+  await logEvent(ctx, visible ? 'product.publish' : 'product.unpublish', {}, { draft_id: id, bcart_product_id: d.bcart_product_id, name: d.name, test })
+  return { ok: true, page_url: `https://youki-navi.com/product.php?id=${d.bcart_product_id}`, public_status: publicCheck, draft: await getDraft(id) }
 }
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
