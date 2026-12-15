@@ -68,8 +68,8 @@ export default function MakersPage() {
 
       {data && data.missing.length > 0 && (
         <section className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4">
-          <h2 className="text-sm font-semibold">容器ナビの通常商品にはあるのに、この一覧にないメーカー（{data.missing.length}）</h2>
-          <p className="text-xs text-muted-foreground">押すと、その名前で追加の画面が開きます。</p>
+          <h2 className="text-sm font-semibold">まだこの一覧に追加していないメーカー（{data.missing.length}）</h2>
+          <p className="text-xs text-muted-foreground">容器ナビの通常商品では使われているメーカー名です。この一覧は原価マスタの36社から作ったので、入っていないものがあります。押すと、その名前で追加の画面が開きます。</p>
           <div className="flex flex-wrap gap-2">
             {data.missing.map((m) => (
               <Button key={m.name} variant="outline" size="sm" className="bg-background" onClick={() => open({ ...emptyForm, name: m.name })}>
