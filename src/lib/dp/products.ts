@@ -12,6 +12,7 @@ import { DEDICATED_CATEGORY_IDS } from './constants'
 import { DpError, type DpCtx } from './errors'
 import { checkPrice, priceRuleMessage, taxRateOf } from './pricing'
 import { emptyDraftData, type DraftData, type DraftSet, type DraftStatus, type ProductDraft, type ProductPlan } from './product-types'
+import { makerNames } from './makers'
 import { logEvent } from './service'
 import { setRow } from './sync'
 import { uploadToS3 } from '@/lib/s3'
@@ -65,11 +66,9 @@ export async function productOptions(opts: { refresh?: boolean } = {}) {
   if (opts.refresh) await syncCategories()
   const cats = await categories()
   const parents = new Set(cats.map((c) => c.parent_id).filter((x): x is number => x != null))
-  const makers = await d1All<{ maker: string; n: number }>(
-    `SELECT maker, count(*) n FROM (SELECT trim(substr(maker_code, 1, instr(replace(maker_code, ' ', '　') || '　', '　') - 1)) maker
-       FROM dp_bcart_sets WHERE is_dedicated = 0 AND maker_code IS NOT NULL AND maker_code <> '') WHERE maker <> '' GROUP BY maker HAVING n >= 2 ORDER BY n DESC`)
+  const makers = await makerNames()
   return {
-    makers: makers.map((m) => m.maker).filter((m) => !/^[\d\s-]+$/.test(m) && !/[（(]/.test(m)),
+    makers,
     categories: cats.filter((c) => c.flag !== 0 && !parents.has(c.id) && !DEDICATED_CATEGORY_IDS.includes(c.id))
       .map((c) => ({ id: c.id, path: c.path })).sort((a, b) => a.path.localeCompare(b.path, 'ja')),
     test_mode: productTestMode(),
@@ -183,6 +182,7 @@ export async function planDraft(id: number): Promise<ProductPlan> {
   const warnings: string[] = []
   if (!d.name) problems.push('商品名が入っていません')
   if (!x.maker) problems.push('メーカーが入っていません')
+  else if (!(await makerNames()).includes(x.maker)) problems.push(`メーカー「${x.maker}」がメーカーの一覧にありません。メーカーの画面で追加してください`)
   const cat = x.category_id ? (await categories()).find((c) => c.id === x.category_id) : undefined
   if (!x.category_id) problems.push('カテゴリを選んでいません')
   else if (!cat) problems.push('選んだカテゴリがBカートに見つかりません。選び直してください')

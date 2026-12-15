@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- 業務ポータル側の置き場の画像をそのまま見せる */
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CheckCircle2, Eye, EyeOff, ImagePlus, Loader2, Plus, Trash2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -128,8 +129,12 @@ export default function ProductRegisterPage({ params }: { params: Promise<{ id: 
             )}
           </Field>
           <Field label="メーカー">
-            <Input value={x.maker} onChange={(e) => editData({ maker: e.target.value })} list="maker-list" placeholder="例: シーピー化成" />
-            <datalist id="maker-list">{opt?.makers.map((m) => <option key={m} value={m} />)}</datalist>
+            <select className={selectClass} value={x.maker} onChange={(e) => editData({ maker: e.target.value })}>
+              <option value="">選んでください</option>
+              {x.maker && opt && !opt.makers.includes(x.maker) && <option value={x.maker}>{x.maker}（メーカーの一覧にありません）</option>}
+              {opt?.makers.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <p className="mt-1 text-xs text-muted-foreground">一覧にないメーカーは、<Link href="/products/makers" className="underline">メーカー</Link>の画面で追加します。</p>
           </Field>
           <Field label="カテゴリ">
             <CategoryPicker value={x.category_id} options={opt?.categories ?? null} onChange={(v) => editData({ category_id: v })} />

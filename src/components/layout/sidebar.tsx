@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import {
-  Image, LayoutList, LayoutTemplate, LogOut, Mail, Package, Palette, Send, SlidersHorizontal, Users,
+  Factory, Image, LayoutList, LayoutTemplate, LogOut, Mail, Package, Palette, Send, SlidersHorizontal, Users,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -34,7 +34,10 @@ const GROUPS: Group[] = [
   {
     // 通常商品の管理（一覧・登録）は専用ページとは別の仕事なので、かたまりを分ける
     title: '商品',
-    items: [{ href: '/products', label: '通常商品', icon: Package, match: (p) => p.startsWith('/products') }],
+    items: [
+      { href: '/products', label: '通常商品', icon: Package, match: (p) => p.startsWith('/products') && !p.startsWith('/products/makers') },
+      { href: '/products/makers', label: 'メーカー', icon: Factory, match: (p) => p.startsWith('/products/makers') },
+    ],
   },
   {
     title: '管理',
