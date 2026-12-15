@@ -138,6 +138,7 @@ export default function ProductRegisterPage({ params }: { params: Promise<{ id: 
           </Field>
           <Field label="カテゴリ">
             <CategoryPicker value={x.category_id} options={opt?.categories ?? null} onChange={(v) => editData({ category_id: v })} />
+            <p className="mt-1 text-xs text-muted-foreground">合うカテゴリがないときは、<Link href="/products/categories" className="underline">カテゴリ</Link>の画面で追加します。</p>
           </Field>
           <Field label="サイズ"><Textarea rows={3} value={x.size} onChange={(e) => editData({ size: e.target.value })} placeholder={'例:\n本体：190×190×40mm\n嵌合蓋：高さ 15mm'} /></Field>
           <Field label="素材"><Textarea rows={3} value={x.sozai} onChange={(e) => editData({ sozai: e.target.value })} placeholder={'例:\n本体：BF\n嵌合蓋：OPS'} /></Field>

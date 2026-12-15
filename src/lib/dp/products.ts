@@ -33,7 +33,7 @@ const br = (s: string) => s.trim().split(/\r?\n/).map((x) => x.trim()).filter(Bo
 // =============================================================
 // 選ぶもの（メーカー・カテゴリ）
 // =============================================================
-interface CategoryRow { id: number; name: string; parent_id: number | null; flag: number | null; path: string }
+interface CategoryRow { id: number; name: string; parent_id: number | null; flag: number | null; path: string; created_here?: number }
 
 export async function syncCategories() {
   const cats = await bcartAll<{ id: number; name: string; parent_category_id: number | null; flag: number | null }>('categories', 'categories')
@@ -56,8 +56,8 @@ export async function syncCategories() {
 }
 
 async function categories(): Promise<CategoryRow[]> {
-  let rows = await d1All<CategoryRow>('SELECT id, name, parent_id, flag, path FROM dp_bcart_categories')
-  if (!rows.length) { await syncCategories(); rows = await d1All<CategoryRow>('SELECT id, name, parent_id, flag, path FROM dp_bcart_categories') }
+  let rows = await d1All<CategoryRow>('SELECT id, name, parent_id, flag, path, created_here FROM dp_bcart_categories')
+  if (!rows.length) { await syncCategories(); rows = await d1All<CategoryRow>('SELECT id, name, parent_id, flag, path, created_here FROM dp_bcart_categories') }
   return rows
 }
 
@@ -69,7 +69,8 @@ export async function productOptions(opts: { refresh?: boolean } = {}) {
   const makers = await makerNames()
   return {
     makers,
-    categories: cats.filter((c) => c.flag !== 0 && !parents.has(c.id) && !DEDICATED_CATEGORY_IDS.includes(c.id))
+    // 業務ポータルから追加したカテゴリは、非表示でも選べる（テスト中は非表示で作るため）
+    categories: cats.filter((c) => (c.flag !== 0 || c.created_here) && !parents.has(c.id) && !DEDICATED_CATEGORY_IDS.includes(c.id))
       .map((c) => ({ id: c.id, path: c.path })).sort((a, b) => a.path.localeCompare(b.path, 'ja')),
     test_mode: productTestMode(),
   }
