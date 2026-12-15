@@ -1,5 +1,6 @@
 {
-  // Cloudflare 版 業務ポータル（並走用。まず workers.dev の仮アドレスだけ）
+  // ステージングの業務ポータル（tendor-portal.meguli.workers.dev）。テスト用の会員だけが入ったデータベースにつなぐ。
+  // 本番は wrangler.prod.jsonc（Worker もデータベースも別）。先にここへ出して確かめてから、本番に出す。
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tendor-portal",
   "main": "worker.ts",
@@ -7,11 +8,16 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "d1_databases": [
-    { "binding": "DB", "database_name": "tendor-portal", "database_id": "2f2058a9-d372-47b6-95e6-b78766e2c30c" }
+    { "binding": "DB", "database_name": "tendor-portal-staging", "database_id": "ac2c0237-af9e-469e-9004-7ad16756f8e7" }
   ],
+  "vars": {
+    // Bカートから取り込むのは、テスト用の会員と、その会員だけに見える商品だけ（実際のお客様の情報を持ち込まない）
+    "DP_SYNC_CUSTOMER_IDS": "12737",
+    "PORTAL_ENV_LABEL": "ステージング"
+  },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "tendor-portal" }],
   "images": { "binding": "IMAGES" },
-  // 毎朝6時（JST）に会員・配送先の読み込み（worker.ts の CRON_ROUTES と対応）。メール配信を使い始めるときに mail-dispatch を追加する
+  // 毎朝6時（JST）に会員・配送先の読み込み（worker.ts の CRON_ROUTES と対応）。ステージングは上の会員だけ
   "triggers": { "crons": ["0 21 * * *"] },
   "limits": { "cpu_ms": 300000 },
   "observability": { "enabled": true }
