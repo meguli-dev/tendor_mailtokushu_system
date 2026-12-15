@@ -12,11 +12,11 @@ import { api, useMe, yen } from '@/components/pages/shared'
 import type { listMakers, Maker } from '@/lib/dp/makers'
 
 type Data = Awaited<ReturnType<typeof listMakers>>
-interface Form { id: string | null; name: string; buy_route: string; unit: string; freight_fee: string; motobarai: string; note: string; costs: number; products: number }
-const emptyForm: Form = { id: null, name: '', buy_route: '', unit: 'ケース', freight_fee: '', motobarai: '', note: '', costs: 0, products: 0 }
+interface Form { id: string | null; name: string; buy_route: string; unit: string; freight_fee: string; motobarai: string; qty_rule: string; region_rule: string; note: string; costs: number; products: number; rules: Maker['rules'] }
+const emptyForm: Form = { id: null, name: '', buy_route: '', unit: 'ケース', freight_fee: '', motobarai: '', qty_rule: '', region_rule: '', note: '', costs: 0, products: 0, rules: [] }
 const toForm = (m: Maker): Form => ({
   id: m.id, name: m.name, buy_route: m.buy_route ?? '', unit: m.unit ?? '', freight_fee: m.freight_fee == null ? '' : String(m.freight_fee),
-  motobarai: m.motobarai ?? '', note: m.note ?? '', costs: m.costs, products: m.products,
+  motobarai: m.motobarai ?? '', qty_rule: m.qty_rule ?? '', region_rule: m.region_rule ?? '', note: m.note ?? '', costs: m.costs, products: m.products, rules: m.rules,
 })
 
 /** メーカーの管理。通常商品の登録で選ぶメーカーは、ここにあるものだけ */
@@ -37,7 +37,7 @@ export default function MakersPage() {
     if (fee != null && (Number.isNaN(fee) || fee < 0)) { toast.error('運賃は数字で入れてください'); return }
     setBusy('save')
     try {
-      const json = { name: form.name, buy_route: form.buy_route, unit: form.unit, freight_fee: fee, motobarai: form.motobarai, note: form.note }
+      const json = { name: form.name, buy_route: form.buy_route, unit: form.unit, freight_fee: fee, motobarai: form.motobarai, qty_rule: form.qty_rule, region_rule: form.region_rule, note: form.note }
       await api(form.id ? `/api/pages/makers/${form.id}` : '/api/pages/makers', { method: form.id ? 'PATCH' : 'POST', json })
       toast.success(form.id ? 'メーカーを変更しました' : 'メーカーを追加しました')
       setForm(null)
@@ -88,8 +88,7 @@ export default function MakersPage() {
               <tr>
                 <th className="px-4 py-2 text-left font-medium">メーカー</th>
                 <th className="px-3 py-2 text-left font-medium">仕入れ先</th>
-                <th className="px-3 py-2 text-right font-medium">運賃</th>
-                <th className="px-3 py-2 text-left font-medium">元払いの条件</th>
+                <th className="px-3 py-2 text-left font-medium">運賃</th>
                 <th className="px-3 py-2 text-right font-medium">通常商品</th>
                 <th className="px-3 py-2 text-right font-medium">原価マスタ</th>
                 <th className="w-12 px-3 py-2" />
@@ -100,8 +99,13 @@ export default function MakersPage() {
                 <tr key={m.id} className="cursor-pointer border-b last:border-b-0 hover:bg-muted/40" onClick={() => open(toForm(m))}>
                   <td className="px-4 py-2 font-medium">{m.name}{m.note && <div className="max-w-md truncate text-xs font-normal text-muted-foreground">{m.note}</div>}</td>
                   <td className="px-3 py-2">{m.buy_route || '—'}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">{m.freight_fee == null ? '—' : `${yen(m.freight_fee)}${m.unit ? ` / ${m.unit}` : ''}`}</td>
-                  <td className="px-3 py-2">{m.motobarai || '—'}</td>
+                  <td className="px-3 py-2 text-xs">
+                    <div className="text-sm">{m.freight_fee == null ? '—' : `${yen(m.freight_fee)}${m.unit ? ` / ${m.unit}` : ''}`}</div>
+                    {m.qty_rule && <div className="text-muted-foreground">数量: {m.qty_rule}</div>}
+                    {m.motobarai && m.motobarai !== '記載なし' && <div className="text-muted-foreground">元払い: {m.motobarai}</div>}
+                    {m.region_rule && <div className="text-muted-foreground">地域: {m.region_rule}</div>}
+                    {m.rules.length > 0 && <div className="text-muted-foreground">ほか {m.rules.length}件</div>}
+                  </td>
                   <td className="px-3 py-2 text-right">{m.products ? m.products.toLocaleString() : '—'}</td>
                   <td className="px-3 py-2 text-right">{m.costs ? m.costs.toLocaleString() : '—'}</td>
                   <td className="px-3 py-2 text-right"><Pencil className="inline h-4 w-4 text-muted-foreground" /></td>
@@ -114,7 +118,7 @@ export default function MakersPage() {
       {data && <p className="text-xs text-muted-foreground">{data.makers.length}社・通常商品の数は、容器ナビの通常セットの仕入先コードにあるメーカー名で数えています</p>}
 
       <Dialog open={!!form} onOpenChange={(o) => { if (!o) setForm(null) }}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{form?.id ? 'メーカーを変更' : 'メーカーを追加'}</DialogTitle></DialogHeader>
           {form && (
             <div className="space-y-3">
@@ -127,19 +131,36 @@ export default function MakersPage() {
                 <Label>仕入れ先</Label>
                 <Input value={form.buy_route} onChange={(e) => set({ buy_route: e.target.value })} placeholder="例: メーカー直、アロン・トレーディング" />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label>運賃（円）</Label>
-                  <Input inputMode="numeric" value={form.freight_fee} onChange={(e) => set({ freight_fee: e.target.value })} placeholder="例: 800" />
+              <div className="space-y-3 rounded-md border bg-muted/30 p-3">
+                <div className="text-sm font-medium">運賃</div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label>基本の運賃（円）</Label>
+                    <Input inputMode="numeric" value={form.freight_fee} onChange={(e) => set({ freight_fee: e.target.value })} placeholder="例: 800" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>単位</Label>
+                    <Input value={form.unit} onChange={(e) => set({ unit: e.target.value })} placeholder="例: ケース" />
+                  </div>
                 </div>
                 <div className="space-y-1">
-                  <Label>運賃の単位</Label>
-                  <Input value={form.unit} onChange={(e) => set({ unit: e.target.value })} placeholder="例: ケース" />
+                  <Label>数量で変わる運賃</Label>
+                  <Input value={form.qty_rule} onChange={(e) => set({ qty_rule: e.target.value })} placeholder="例: 2～4ケース: 800円/ケース" />
                 </div>
-              </div>
-              <div className="space-y-1">
-                <Label>元払いの条件</Label>
-                <Input value={form.motobarai} onChange={(e) => set({ motobarai: e.target.value })} placeholder="例: 5ケース以上で無料" />
+                <div className="space-y-1">
+                  <Label>元払い（無料）になる条件</Label>
+                  <Input value={form.motobarai} onChange={(e) => set({ motobarai: e.target.value })} placeholder="例: 5ケース以上で無料" />
+                </div>
+                <div className="space-y-1">
+                  <Label>地域で変わる運賃</Label>
+                  <Input value={form.region_rule} onChange={(e) => set({ region_rule: e.target.value })} placeholder="例: 北海道・沖縄宛: 1,200円/ケース" />
+                </div>
+                {form.rules.length > 0 && (
+                  <div className="space-y-1 text-xs">
+                    <div className="text-muted-foreground">そのほかの決まり（ここでは直せません）</div>
+                    {form.rules.map((r, i) => <div key={i}>{r.type}・{r.condition}: {r.freight}</div>)}
+                  </div>
+                )}
               </div>
               <div className="space-y-1">
                 <Label>メモ</Label>

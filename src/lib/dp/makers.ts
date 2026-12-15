@@ -10,13 +10,17 @@ export const makerSchema = z.object({
   unit: z.string().trim().max(10).nullish(),
   freight_fee: z.number().min(0).max(1000000).nullish(),
   motobarai: z.string().trim().max(120).nullish(),
+  qty_rule: z.string().trim().max(300).nullish(),
+  region_rule: z.string().trim().max(300).nullish(),
   note: z.string().trim().max(500).nullish(),
 })
 export type MakerInput = z.infer<typeof makerSchema>
 
 export interface Maker {
   id: string; name: string; buy_route: string | null; unit: string | null; freight_fee: number | null
-  motobarai: string | null; note: string | null; products: number; costs: number
+  motobarai: string | null; qty_rule: string | null; region_rule: string | null; note: string | null; products: number; costs: number
+  /** 配達条件・商品ごと・サンプルなど、そのほかの運賃の決まり（いまは見るだけ） */
+  rules: Array<{ type: string | null; condition: string | null; freight: string | null }>
 }
 
 const key = (s: string) => s.normalize('NFKC').replace(/[\s・]/g, '').toLowerCase()
@@ -37,16 +41,21 @@ async function bcartMakerNames() {
 
 /** メーカーの一覧と、Bカートにはあるのに一覧にないメーカー名 */
 export async function listMakers() {
-  const [rows, names] = await Promise.all([
-    d1All<Omit<Maker, 'products'>>(
-      `SELECT m.id, m.name, m.buy_route, m.unit, m.freight_fee, m.motobarai, m.note,
+  const [rows, names, extra] = await Promise.all([
+    d1All<Omit<Maker, 'products' | 'rules'>>(
+      `SELECT m.id, m.name, m.buy_route, m.unit, m.freight_fee, m.motobarai, m.qty_rule, m.region_rule, m.note,
               (SELECT COUNT(*) FROM youkinavi_cost_master c WHERE c.maker_id = m.id) AS costs
          FROM youkinavi_makers m ORDER BY m.id`),
     bcartMakerNames(),
+    d1All<{ rule_type: string | null; maker_name: string | null; condition: string | null; freight: string | null }>(
+      "SELECT rule_type, maker_name, condition, freight FROM youkinavi_maker_freight_rules WHERE rule_type <> '地域運賃' ORDER BY id").catch(() => []),
   ])
   const count = new Map<string, number>()
   for (const n of names) count.set(baseKey(n.maker), (count.get(baseKey(n.maker)) ?? 0) + n.products)
-  const makers: Maker[] = rows.map((m) => ({ ...m, products: count.get(baseKey(m.name)) ?? 0 }))
+  const makers: Maker[] = rows.map((m) => ({
+    ...m, products: count.get(baseKey(m.name)) ?? 0,
+    rules: extra.filter((r) => r.maker_name && key(r.maker_name) === key(m.name)).map((r) => ({ type: r.rule_type, condition: r.condition, freight: r.freight })),
+  }))
   const known = new Set(makers.map((m) => baseKey(m.name)))
   // かっこ書きの違いは同じメーカーとしてまとめ、名前は短いほう（かっこなし）を出す
   const miss = new Map<string, { name: string; products: number }>()
@@ -78,8 +87,8 @@ export async function createMaker(input: MakerInput, ctx: DpCtx) {
   const [last] = await d1All<{ n: number | null }>("SELECT MAX(CAST(substr(id, 2) AS INTEGER)) AS n FROM youkinavi_makers WHERE id GLOB 'M[0-9]*'")
   const id = `M${String((last?.n ?? 0) + 1).padStart(3, '0')}`
   await d1All(
-    'INSERT INTO youkinavi_makers (id, name, buy_route, unit, freight_fee, motobarai, note) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [id, input.name, blank(input.buy_route), blank(input.unit) ?? 'ケース', input.freight_fee ?? null, blank(input.motobarai), blank(input.note)])
+    'INSERT INTO youkinavi_makers (id, name, buy_route, unit, freight_fee, motobarai, qty_rule, region_rule, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, input.name, blank(input.buy_route), blank(input.unit) ?? 'ケース', input.freight_fee ?? null, blank(input.motobarai), blank(input.qty_rule), blank(input.region_rule), blank(input.note)])
   await logEvent(ctx, 'maker_create', {}, { id, name: input.name })
   return { id }
 }
@@ -89,8 +98,8 @@ export async function updateMaker(id: string, input: MakerInput, ctx: DpCtx) {
   if (!cur) throw new DpError('メーカーが見つかりません', 404)
   await assertUniqueName(input.name, id)
   await d1All(
-    'UPDATE youkinavi_makers SET name = ?, buy_route = ?, unit = ?, freight_fee = ?, motobarai = ?, note = ?, updated_at = ? WHERE id = ?',
-    [input.name, blank(input.buy_route), blank(input.unit), input.freight_fee ?? null, blank(input.motobarai), blank(input.note), nowIso(), id])
+    'UPDATE youkinavi_makers SET name = ?, buy_route = ?, unit = ?, freight_fee = ?, motobarai = ?, qty_rule = ?, region_rule = ?, note = ?, updated_at = ? WHERE id = ?',
+    [input.name, blank(input.buy_route), blank(input.unit), input.freight_fee ?? null, blank(input.motobarai), blank(input.qty_rule), blank(input.region_rule), blank(input.note), nowIso(), id])
   // 原価マスタに写してあるメーカー名もそろえる
   if (cur.name !== input.name) await d1All('UPDATE youkinavi_cost_master SET maker_name = ? WHERE maker_id = ?', [input.name, id])
   await logEvent(ctx, 'maker_update', {}, { id, name: input.name, before: cur.name })
