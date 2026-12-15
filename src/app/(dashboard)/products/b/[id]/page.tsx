@@ -47,7 +47,7 @@ export default function RegularProductPage({ params }: { params: Promise<{ id: s
                 <th className="px-3 py-2 text-left font-medium">仕入先コード</th>
                 <th className="px-3 py-2 text-right font-medium">入数</th>
                 <th className="px-3 py-2 text-right font-medium">単価（税抜）</th>
-                <th className="px-3 py-2 text-right font-medium">パック価格（税抜）</th>
+                <th className="px-3 py-2 text-right font-medium">販売価格（税抜）</th>
                 <th className="px-3 py-2 text-right font-medium">載っている専用ページ</th>
                 <th className="px-4 py-2 text-left font-medium">状態</th>
               </tr>

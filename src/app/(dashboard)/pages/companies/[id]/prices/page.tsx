@@ -176,7 +176,7 @@ function Mixed({ cell, onSave }: { cell: PriceCell; onSave: (v: number) => void 
   )
 }
 
-/** 料金の入力欄。下にパック価格（税抜・税込）を出す。決まりに合わない料金は保存せず、近い料金の候補を出す。前からある料金はそのまま */
+/** 料金の入力欄。下に販売価格（税抜・税込）を出す。決まりに合わない料金は保存せず、近い料金の候補を出す。前からある料金はそのまま */
 function PriceCellInput({ value, isDefault, quantity, taxTypeId, onSave }: { value: number | null; isDefault: boolean; quantity: number; taxTypeId: number; onSave: (v: number | null) => void }) {
   const [rejected, setRejected] = useState<number | null>(null)
   const shown = rejected ?? value
@@ -196,7 +196,7 @@ function PriceCellInput({ value, isDefault, quantity, taxTypeId, onSave }: { val
       )}
       {c && rejected != null && (
         <div className="ml-auto mt-0.5 w-56 space-y-0.5 text-right text-xs text-amber-800 dark:text-amber-300">
-          <div>まだ保存していません。税込が {yen(c.pack_in)} になり、端数が出ます（税抜のパック価格は{c.step}円単位）</div>
+          <div>まだ保存していません。税込が {yen(c.pack_in)} になり、端数が出ます（税抜の販売価格は{c.step}円単位）</div>
           {c.candidates.map((k) => (
             <button key={k.unit_price} type="button" className="block w-full underline decoration-dotted hover:text-foreground" onClick={() => { setRejected(null); onSave(k.unit_price) }}>
               {yen(k.unit_price)} にする（税込 {yen(k.pack_in)}）

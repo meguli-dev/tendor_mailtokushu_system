@@ -66,7 +66,7 @@ export async function priceTable(companyId: number) {
     /** 標準の単価が入っていない・ページで違う商品の数 */
     missing: def ? rows.filter((r) => r.cells[String(def.id)].price == null && !r.cells[String(def.id)].mixed).length : 0,
     mixed: rows.filter((r) => Object.values(r.cells).some((c) => c.mixed)).length,
-    /** 値付けの決まりより前からある、税込のパック価格に端数が出る料金の数（直さない） */
+    /** 値付けの決まりより前からある、税込の販売価格に端数が出る料金の数（直さない） */
     uneven: rows.reduce((n, r) => n + Object.values(r.cells).filter((c) => c.price != null && !checkPrice(c.price, r.quantity, r.tax_type_id).ok).length, 0),
   }
 }

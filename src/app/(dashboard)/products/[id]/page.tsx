@@ -166,7 +166,7 @@ export default function ProductRegisterPage({ params }: { params: Promise<{ id: 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
               <thead className="text-left text-xs text-muted-foreground">
-                <tr><th className="py-1 pr-2 font-normal">名前</th><th className="w-24 px-2 font-normal">入数</th><th className="w-36 px-2 font-normal">仕入先コード</th><th className="w-28 px-2 font-normal">単価</th><th className="w-20 px-2 font-normal">税</th><th className="w-40 px-2 font-normal">パック価格</th><th className="w-8" /></tr>
+                <tr><th className="py-1 pr-2 font-normal">名前</th><th className="w-24 px-2 font-normal">入数</th><th className="w-36 px-2 font-normal">仕入先コード</th><th className="w-28 px-2 font-normal">単価</th><th className="w-20 px-2 font-normal">税</th><th className="w-40 px-2 font-normal">販売価格</th><th className="w-8" /></tr>
               </thead>
               <tbody>
                 {x.sets.map((s) => {
@@ -233,7 +233,7 @@ export default function ProductRegisterPage({ params }: { params: Promise<{ id: 
             </dl>
           </div>
           <table className="w-full text-sm">
-            <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-1 font-normal">通常セット</th><th className="font-normal">仕入先コード</th><th className="text-right font-normal">入数</th><th className="text-right font-normal">単価</th><th className="text-right font-normal">税込パック価格</th><th /></tr></thead>
+            <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-1 font-normal">通常セット</th><th className="font-normal">仕入先コード</th><th className="text-right font-normal">入数</th><th className="text-right font-normal">単価</th><th className="text-right font-normal">税込販売価格</th><th /></tr></thead>
             <tbody>{plan.sets.map((s) => (
               <tr key={s.name} className="border-t"><td className="py-1.5">{s.name}</td><td>{s.maker_code}</td><td className="text-right">{s.quantity.toLocaleString()}</td><td className="text-right">{yen(s.unit_price)}</td><td className="text-right">{yen(s.pack_in)}（{s.tax}%）</td><td className="pl-3 text-xs text-muted-foreground">{s.exists ? '登録済み' : '新しく作る'}</td></tr>
             ))}</tbody>
