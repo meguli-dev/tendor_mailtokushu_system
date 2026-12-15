@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Copy, KeyRound, Loader2, Pencil, Plus } from 'lucide-react'
+import { Copy, KeyRound, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -41,6 +41,8 @@ export default function MembersPage() {
   const [tenants, setTenants] = useState<Array<{ id: string; name: string }> | null>(null)
   const [form, setForm] = useState<Form | null>(null)
   const [saving, setSaving] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [issued, setIssued] = useState<{ name: string; key: string } | null>(null)
 
   const load = useCallback(async () => {
@@ -76,6 +78,19 @@ export default function MembersPage() {
       load()
     } catch { /* toast済み */ } finally {
       setSaving(false)
+    }
+  }
+
+  async function remove() {
+    if (!form?.id) return
+    setDeleting(true)
+    try {
+      await api(`/api/members/${form.id}`, { method: 'DELETE' })
+      toast.success('メンバーを削除しました')
+      setForm(null)
+      load()
+    } catch { /* toast済み */ } finally {
+      setDeleting(false)
     }
   }
 
@@ -147,7 +162,7 @@ export default function MembersPage() {
         </Table>
       </div>
 
-      <Dialog open={!!form} onOpenChange={(o) => { if (!o) setForm(null) }}>
+      <Dialog open={!!form} onOpenChange={(o) => { if (!o) setForm(null); setConfirmDelete(false) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{form?.id ? 'メンバー編集' : 'メンバー追加'}</DialogTitle>
@@ -176,6 +191,21 @@ export default function MembersPage() {
                 <div className="space-y-1"><Label>通知ルームID</Label><Input value={form.chatwork_room_id} onChange={(e) => setForm({ ...form, chatwork_room_id: e.target.value })} placeholder="個別チャット" /></div>
               </div>
               <label className="flex items-center gap-2 text-sm"><Switch checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v })} />有効</label>
+              {form.id && (
+                <div className="border-t pt-3">
+                  {confirmDelete ? (
+                    <div className="space-y-2">
+                      <p className="text-xs">「{form.name}」を削除します。元に戻せません。この人はログインできなくなり、これまでの操作の記録は「削除したメンバー」として残ります。</p>
+                      <div className="flex gap-2">
+                        <Button variant="destructive" size="sm" onClick={remove} disabled={deleting}>{deleting && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}削除する</Button>
+                        <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>やめる</Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmDelete(true)}><Trash2 className="mr-1 h-4 w-4" />このメンバーを削除</Button>
+                  )}
+                </div>
+              )}
             </div>
           )}
           <DialogFooter>

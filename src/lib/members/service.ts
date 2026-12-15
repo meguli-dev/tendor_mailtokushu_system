@@ -73,6 +73,58 @@ async function ensureLoginUser(m: { id: number; name: string; email: string | nu
   return userId
 }
 
+/** メンバーを指している列（sfa_members か users を参照する外部キー）を、表の定義から拾う */
+async function refsTo(table: 'sfa_members' | 'users') {
+  return d1All<{ tbl: string; col: string; nn: number }>(
+    `select m.name as tbl, f."from" as col, (select t."notnull" from pragma_table_info(m.name) t where t.name = f."from") as nn
+       from sqlite_master m, pragma_foreign_key_list(m.name) f where m.type = 'table' and f."table" = ?`, [table])
+}
+
+/**
+ * メンバーを削除する。その人が行った操作の記録（だれが反映したか など）は残し、名前の代わりに「削除したメンバー」になる。
+ * ログインもできなくなる。自分自身と、最後の管理者は削除できない。
+ */
+export async function deleteMember(id: number, actor: Member) {
+  if (id === actor.id) throw new MemberError('自分自身は削除できません')
+  const [cur] = await d1All<{ id: number; name: string; role: string; active: number; email: string | null; auth_user_id: string | null }>(
+    'select id, name, role, active, email, auth_user_id from sfa_members where id = ?', [id])
+  if (!cur) throw new MemberError('メンバーが見つかりません', 404)
+  if (cur.role === 'admin' && cur.active) {
+    const [a] = await d1All<{ n: number }>("select count(*) as n from sfa_members where role = 'admin' and active = 1 and id <> ?", [id])
+    if (!a?.n) throw new MemberError('最後の管理者は削除できません')
+  }
+  const now = new Date().toISOString()
+  const stmts: Array<{ sql: string; params: unknown[] }> = [
+    // だれを消したかを先に残す（操作の記録から名前が引けなくなるため）
+    { sql: "insert into dp_events (member_id, via, action, detail) values (?, 'screen', 'member_delete', ?)", params: [actor.id, JSON.stringify({ id: cur.id, name: cur.name, role: cur.role })] },
+  ]
+  for (const r of await refsTo('sfa_members')) {
+    if (r.nn) {
+      const [used] = await d1All<{ n: number }>(`select count(*) as n from "${r.tbl}" where "${r.col}" = ?`, [id])
+      if (used?.n) throw new MemberError(`このメンバーの記録が残っているので削除できません（${r.tbl}）。「有効」を外してください`)
+    } else stmts.push({ sql: `update "${r.tbl}" set "${r.col}" = null where "${r.col}" = ?`, params: [id] })
+  }
+  // 外部キーを張っていない表
+  stmts.push({ sql: 'update dp_product_drafts set created_by = null where created_by = ?', params: [id] })
+  stmts.push({ sql: 'update dp_notify_recipients set added_by = null where added_by = ?', params: [id] })
+  stmts.push({ sql: 'delete from sfa_members where id = ?', params: [id] })
+  if (cur.email) stmts.push({ sql: 'delete from login_codes where lower(email) = lower(?)', params: [cur.email] })
+  if (cur.auth_user_id) {
+    // ログイン用の行。その人が作ったメルマガなどが残っていれば行は残し、メールアドレスを消して入れなくする
+    let owns = 0
+    for (const r of await refsTo('users')) {
+      if (r.tbl === 'sfa_members') continue
+      const [used] = await d1All<{ n: number }>(`select count(*) as n from "${r.tbl}" where "${r.col}" = ?`, [cur.auth_user_id])
+      owns += used?.n ?? 0
+    }
+    stmts.push(owns
+      ? { sql: 'update users set email = null, updated_at = ? where id = ?', params: [now, cur.auth_user_id] }
+      : { sql: 'delete from users where id = ?', params: [cur.auth_user_id] })
+  }
+  await d1Batch(stmts)
+  return { ok: true, name: cur.name }
+}
+
 export async function listTenants() {
   return must(await db().from('tenants').select('id, name').in('name', [OWNER_TENANT_NAME, '株式会社meguli']), 'テナント取得') as Array<{ id: string; name: string }>
 }

@@ -42,7 +42,7 @@ export async function userByEmail(email: string): Promise<SessionUser | null> {
 }
 
 export async function userById(id: string): Promise<SessionUser | null> {
-  const rows = await d1All<UserRow>(`select id, email, raw_app_meta_data, raw_user_meta_data, created_at from users where id = ? and ${NOT_DISABLED} limit 1`, [id])
+  const rows = await d1All<UserRow>(`select id, email, raw_app_meta_data, raw_user_meta_data, created_at from users where id = ? and email is not null and ${NOT_DISABLED} limit 1`, [id])
   return rows[0] ? toSessionUser(rows[0]) : null
 }
 
