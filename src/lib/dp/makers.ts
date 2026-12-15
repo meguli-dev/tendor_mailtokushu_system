@@ -20,6 +20,8 @@ export interface Maker {
 }
 
 const key = (s: string) => s.normalize('NFKC').replace(/[\s・]/g, '').toLowerCase()
+/** 「中央化学（エル）」「福助工業（容器）」のような後ろのかっこ書きを外した名前。同じメーカーとして数えるために使う */
+const baseKey = (s: string) => key(s.normalize('NFKC').replace(/\s*\(.*\)\s*$/, '').replace(/【.*】\s*$/, ''))
 const nowIso = () => new Date().toISOString()
 const blank = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null)
 
@@ -43,10 +45,20 @@ export async function listMakers() {
     bcartMakerNames(),
   ])
   const count = new Map<string, number>()
-  for (const n of names) count.set(key(n.maker), (count.get(key(n.maker)) ?? 0) + n.products)
-  const makers: Maker[] = rows.map((m) => ({ ...m, products: count.get(key(m.name)) ?? 0 }))
-  const known = new Set(makers.map((m) => key(m.name)))
-  const missing = names.filter((n) => !known.has(key(n.maker)) && n.products >= 2).map((n) => ({ name: n.maker, products: n.products }))
+  for (const n of names) count.set(baseKey(n.maker), (count.get(baseKey(n.maker)) ?? 0) + n.products)
+  const makers: Maker[] = rows.map((m) => ({ ...m, products: count.get(baseKey(m.name)) ?? 0 }))
+  const known = new Set(makers.map((m) => baseKey(m.name)))
+  // かっこ書きの違いは同じメーカーとしてまとめ、名前は短いほう（かっこなし）を出す
+  const miss = new Map<string, { name: string; products: number }>()
+  for (const n of names) {
+    const k = baseKey(n.maker)
+    if (known.has(k)) continue
+    const cur = miss.get(k)
+    const name = n.maker.normalize('NFKC').replace(/\s*\(.*\)\s*$/, '').replace(/【.*】\s*$/, '').trim()
+    miss.set(k, { name: cur && cur.name.length <= name.length ? cur.name : name, products: (cur?.products ?? 0) + n.products })
+  }
+  // 1商品だけの名前は打ち間違いが多いので出さない
+  const missing = [...miss.values()].filter((m) => m.products >= 2).sort((a, b) => b.products - a.products)
   return { makers: makers.sort((a, b) => b.products - a.products || a.name.localeCompare(b.name, 'ja')), missing }
 }
 
