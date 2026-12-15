@@ -73,11 +73,13 @@ async function ensureLoginUser(m: { id: number; name: string; email: string | nu
   return userId
 }
 
-/** メンバーを指している列（sfa_members か users を参照する外部キー）を、表の定義から拾う */
+/** メンバーを指している列（sfa_members か users を参照する外部キー）を、表の定義から拾う。
+ *  Cloudflare の内部の表（_cf_KV）は触ると SQLITE_AUTH で拒否されるので除く（ローカルには無いので気づきにくい） */
 async function refsTo(table: 'sfa_members' | 'users') {
   return d1All<{ tbl: string; col: string; nn: number }>(
     `select m.name as tbl, f."from" as col, (select t."notnull" from pragma_table_info(m.name) t where t.name = f."from") as nn
-       from sqlite_master m, pragma_foreign_key_list(m.name) f where m.type = 'table' and f."table" = ?`, [table])
+       from (select name from sqlite_master where type = 'table' and name not like '\\_cf%' escape '\\' and name not like 'sqlite\\_%' escape '\\') m,
+            pragma_foreign_key_list(m.name) f where f."table" = ?`, [table])
 }
 
 /**
