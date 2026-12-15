@@ -86,7 +86,7 @@ export default function ProductRegisterPage({ params }: { params: Promise<{ id: 
   }
   async function remove() {
     setBusy('delete')
-    try { await api(`/api/pages/product-drafts/${id}`, { method: 'DELETE' }); toast.success('下書きを削除しました'); router.push('/pages/products') } catch { setBusy(null) }
+    try { await api(`/api/pages/product-drafts/${id}`, { method: 'DELETE' }); toast.success('下書きを削除しました'); router.push('/products') } catch { setBusy(null) }
   }
   async function findDups(name: string) {
     if (name.trim().length < 2) { setDups([]); return }
@@ -102,7 +102,7 @@ export default function ProductRegisterPage({ params }: { params: Promise<{ id: 
   return (
     <div className="space-y-5">
       <div className="space-y-1">
-        <Crumbs items={[{ href: '/pages/products', label: '商品' }, { label: '通常商品を登録' }]} />
+        <Crumbs items={[{ href: '/products', label: '通常商品' }, { label: d.name || '新しい通常商品' }]} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold">{d.name || '新しい通常商品'}</h1>
           <span className="rounded-full border bg-background px-2.5 py-0.5 text-xs">{DRAFT_STATUS_LABEL[d.status]}{d.bcart_product_id ? `・Bカート商品 ${d.bcart_product_id}` : ''}</span>

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import {
-  Image, LayoutList, LayoutTemplate, LogOut, Mail, Palette, Send, SlidersHorizontal, Users,
+  Image, LayoutList, LayoutTemplate, LogOut, Mail, Package, Palette, Send, SlidersHorizontal, Users,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -30,6 +30,11 @@ const GROUPS: Group[] = [
   {
     title: '専用ページ',
     items: [{ href: '/pages/orgs', label: '専用ページ', icon: LayoutList, match: (p) => p.startsWith('/pages') }],
+  },
+  {
+    // 通常商品の管理（一覧・登録）は専用ページとは別の仕事なので、かたまりを分ける
+    title: '商品',
+    items: [{ href: '/products', label: '通常商品', icon: Package, match: (p) => p.startsWith('/products') }],
   },
   {
     title: '管理',
