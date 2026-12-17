@@ -15,7 +15,7 @@ import { recordQuietly, type PriceVia } from './price-history'
 import { rowKey } from './price-table'
 import { priceRuleMessage } from './pricing'
 import { productTestMode } from './products'
-import { logEvent, searchWords } from './service'
+import { searchWords } from './service'
 import { mirrorProduct } from './sync'
 import type { ReserveCheck, ReserveInput, ReserveWhen } from './reserve-types'
 
@@ -250,7 +250,13 @@ export async function runReservations(opts: { ids?: number[]; limit?: number } =
   const errors = new Map<number, string>()
   const fail = (id: number, e: unknown) => { if (!errors.has(id)) errors.set(id, e instanceof Error ? e.message : String(e)) }
 
-  for (const r of rows.filter((x) => x.kind === 'cost')) { try { await applyCost(r, !!opts.ids) } catch (e) { fail(r.id, e) } }
+  // 卸価格：違う商品は6件ずつ同時に。同じ商品の予約が続くときは、時刻の順のまま
+  const costs = new Map<number, ResRow[]>()
+  for (const r of rows) if (r.kind === 'cost') (costs.get(r.cost_id!) ?? costs.set(r.cost_id!, []).get(r.cost_id!)!).push(r)
+  const queue = [...costs.values()]
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let g = queue.shift(); g; g = queue.shift()) for (const r of g) { try { await applyCost(r, !!opts.ids) } catch (e) { fail(r.id, e) } }
+  }))
   const priced = rows.filter((x) => x.kind !== 'cost')
   if (priced.length) { try { await applySets(priced, errors, fail, opts.ids ? 'now' : 'reserve') } catch (e) { for (const r of priced) fail(r.id, e) } }
 
@@ -401,24 +407,33 @@ async function applySets(rows: ResRow[], errors: Map<number, string>, fail: (id:
 /** 業務ポータルの中の価格もそろえる（このあとの「反映」で前の価格に戻らないように）。専用ページの「未反映の変更あり」は付けない */
 async function saveInPortal(live: ResRow[], linesOf: Map<number, Array<{ id: number; sheet_id: number }>>) {
   const t = now()
-  for (const r of live) {
-    const price = Number(r.unit_price)
-    if (r.kind === 'page') {
-      const ls = linesOf.get(r.id) ?? []
-      await d1Batch(ls.map((l) => ({
+  // 専用商品：予約の順のまま、まとめて流す
+  await d1Batch(live.filter((r) => r.kind === 'page').flatMap((r) => {
+    const price = Number(r.unit_price), ls = linesOf.get(r.id) ?? []
+    return [
+      ...ls.map((l) => ({
         sql: `INSERT INTO dp_prices (line_id, price_list_id, unit_price, updated_at) VALUES (?, ?, ?, ?)
-              ON CONFLICT (line_id, price_list_id) DO UPDATE SET unit_price = excluded.unit_price, updated_at = excluded.updated_at`, params: [l.id, r.price_list_id, price, t],
-      })))
-      const ctx: DpCtx = { memberId: r.created_by ?? 0, memberName: r.member ?? '', role: 'admin', via: 'system' }
-      for (const sid of new Set(ls.map((l) => l.sheet_id))) await logEvent(ctx, 'price.reserved', { company_id: r.company_id, sheet_id: sid }, { name: r.name, unit_price: price, reservation_id: r.id }).catch(() => {})
-      continue
-    }
-    const [d] = await d1All<{ id: number; data: string }>('SELECT d.id, d.data FROM dp_product_drafts d JOIN dp_bcart_sets s ON s.product_id = d.bcart_product_id WHERE s.id = ?', [r.set_id])
-    if (!d) continue
+              ON CONFLICT (line_id, price_list_id) DO UPDATE SET unit_price = excluded.unit_price, updated_at = excluded.updated_at`, params: [l.id, r.price_list_id, price, t] as unknown[],
+      })),
+      ...[...new Set(ls.map((l) => l.sheet_id))].map((sid) => ({
+        sql: 'INSERT INTO dp_events (company_id, sheet_id, member_id, via, action, detail) VALUES (?, ?, ?, ?, ?, ?)',
+        params: [r.company_id, sid, r.created_by, 'system', 'price.reserved', JSON.stringify({ name: r.name, unit_price: price, reservation_id: r.id })] as unknown[],
+      })),
+    ]
+  }))
+  // 通常セット：業務ポータルで登録した商品だけ、登録の内容（下書き）の単価もそろえる
+  const regular = live.filter((r) => r.kind === 'regular')
+  if (!regular.length) return
+  const owners = new Map((await d1All<{ set_id: number; id: number }>(
+    'SELECT s.id set_id, d.id FROM dp_bcart_sets s JOIN dp_product_drafts d ON d.bcart_product_id = s.product_id WHERE s.id IN (SELECT value FROM json_each(?))', [JSON.stringify(regular.map((r) => r.set_id))])).map((x) => [x.set_id, x.id]))
+  for (const r of regular) {
+    const id = owners.get(r.set_id!)
+    if (!id) continue
     try {
+      const [d] = await d1All<{ data: string }>('SELECT data FROM dp_product_drafts WHERE id = ?', [id])
       const data = JSON.parse(d.data) as { sets?: Array<{ bcart_set_id?: number | null; unit_price?: number | null }> }
       const hit = data.sets?.find((s) => s.bcart_set_id === r.set_id)
-      if (hit) { hit.unit_price = price; await d1All('UPDATE dp_product_drafts SET data = ? WHERE id = ?', [JSON.stringify(data), d.id]) }
+      if (hit) { hit.unit_price = Number(r.unit_price); await d1All('UPDATE dp_product_drafts SET data = ? WHERE id = ?', [JSON.stringify(data), id]) }
     } catch { /* 登録の内容が読めないときは、そのまま */ }
   }
 }
