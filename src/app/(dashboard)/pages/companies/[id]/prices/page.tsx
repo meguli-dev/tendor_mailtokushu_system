@@ -6,8 +6,11 @@ import { AlertTriangle, ChevronRight, Loader2, Plus, Trash2 } from 'lucide-react
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { api, Crumbs, useGroupCrumbs, PRICE_STEPS, selectClass, StatusBadge, Steps, storeLabel, yen } from '@/components/pages/shared'
+import { api, Crumbs, useGroupCrumbs, PRICE_STEPS, selectClass, StatusBadge, Steps, storeLabel, useMe, yen } from '@/components/pages/shared'
+import { ReserveButton, yen2 } from '@/components/prices/parts'
+import { fmtDateTime } from '@/components/common/utils'
 import { checkPrice } from '@/lib/dp/pricing'
+import type { listReservations } from '@/lib/dp/reserve'
 import type { PriceCell, PriceTable } from '@/lib/dp/price-table'
 import { cn } from '@/lib/utils'
 
@@ -19,8 +22,12 @@ export default function PricesPage({ params }: { params: Promise<{ id: string }>
   const [newName, setNewName] = useState('')
   const [deleting, setDeleting] = useState<number | null>(null)
 
+  const me = useMe()
+  const [reserved, setReserved] = useState<Awaited<ReturnType<typeof listReservations>>['rows']>([])
+
   const load = () => api<PriceTable>(`/api/pages/companies/${id}/prices`).then(setT).catch(() => {})
-  useEffect(() => { load() }, [id])   // eslint-disable-line react-hooks/exhaustive-deps
+  const loadReserved = () => api<Awaited<ReturnType<typeof listReservations>>>(`/api/pages/prices/reservations?company_id=${id}`, { silent: true }).then((r) => setReserved(r.rows)).catch(() => {})
+  useEffect(() => { load(); loadReserved() }, [id])   // eslint-disable-line react-hooks/exhaustive-deps
 
   /** 価格グループの追加・削除・会員への割り当て（ページグループの操作）。終わったら読み直す */
   async function act(body: Record<string, unknown>, ok?: string) {
@@ -84,7 +91,7 @@ export default function PricesPage({ params }: { params: Promise<{ id: string }>
       <section className="space-y-2">
         <h2 className="font-semibold">2. 料金（{t.rows.length}商品）</h2>
         <p className="text-xs text-muted-foreground">
-          単価は1個（1枚）あたり・税抜。入れるとすぐ保存され、その商品を載せているページすべてに効きます。税込に1円未満の端数が出ない料金にします（単価 × 入数が10円単位。食品など8%の商品は50円単位）。
+          単価は1個（1枚）あたり・税抜。入れるとすぐ保存され、その商品を載せているページすべてに効きます。「予約」を使うと、決めた時刻に容器ナビの価格が自動で切り替わります（反映は要りません）。税込に1円未満の端数が出ない料金にします（単価 × 入数が10円単位。食品など8%の商品は50円単位）。
           {others.length > 0 && `「${others.map((o) => o.name).join('・')}」が空欄の商品は、標準の料金になります。`}
         </p>
         {t.missing > 0 && <p className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"><AlertTriangle className="h-4 w-4" />料金が入っていない商品が{t.missing}件あります。</p>}
@@ -113,6 +120,10 @@ export default function PricesPage({ params }: { params: Promise<{ id: string }>
                         {c.mixed
                           ? <Mixed key={`${p.id}-m`} cell={c} onSave={(v) => setPrice(r.key, p.id, v)} />
                           : <PriceCellInput value={c.price} isDefault={p.is_default} quantity={r.quantity} taxTypeId={r.tax_type_id} onSave={(v) => setPrice(r.key, p.id, v)} />}
+                        <div className="mt-1 space-y-0.5">
+                          {reserved.filter((x) => x.item_key === r.key && x.price_list_id === p.id).map((x) => <div key={x.id} className="text-xs text-primary">{fmtDateTime(x.run_at)} から {yen2(x.unit_price)}</div>)}
+                          {me?.role === 'admin' && <ReserveButton target={{ kind: 'page', company_id: t.id, key: r.key, price_list_id: p.id }} title={r.name} sub={`${t.name}・${p.name}`} current={c.price} quantity={r.quantity} taxTypeId={r.tax_type_id} onDone={loadReserved} />}
+                        </div>
                       </td>
                     )
                   })}

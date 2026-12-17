@@ -6,8 +6,8 @@
  *   自動で決めるのは親会員だけ。名前・電話・メールの一致は「候補」にとどめ、人が決める。
  */
 
-/** 親会員の欄に入っている、テスト用（社内の人の名前）と自社。企業にしない */
-export const TEST_PARENTS = ['葛西', '大石', '石井', 'テンドール物流']
+/** 親会員の欄に入っている自社。企業にしない */
+export const TEST_PARENTS = ['テンドール物流']
 
 /** メールの@以降が同じでも手がかりにしない（無料メール・携帯） */
 const FREE_DOMAINS = new Set([
@@ -54,7 +54,8 @@ export interface Destination { id: number; customer_id: number; comp_name: strin
 export interface StorePlan { destination_id: number | null; name: string; pref: string | null }
 export interface LoginPlan {
   customer_id: number
-  test: boolean                 // テスト用・自社。企業にしない
+  test: boolean                 // 自社。企業にしない
+  sales_rep: string | null      // 営業担当（親会員の欄に担当の名前が入っているとき）
   seed_key: string              // c:会員ID（この会員で1社） / p:親会員名（親が企業）
   org_name: string
   hq_name: string | null        // 本部（子が法人名のときの親）
@@ -73,23 +74,26 @@ export function selfStoreName(c: Pick<Customer, 'id' | 'comp_name' | 'department
 
 /**
  * 1会員の割り当ての案
- *   親会員がテスト用 → 外す
+ *   親会員が自社 → 外す
+ *   親会員が営業担当の名前 → 親会員はないものとして扱い、担当として覚える
  *   親会員あり・子が法人名 → 子で1社。親は本部
  *   親会員あり・子が店舗名 → 親が企業。子はその店舗のログイン
  *   親会員なし → この会員で1社
  *   店舗 = 配送先。配送先がなければ会員そのもの
  */
-export function planLogin(c: Customer, dests: Destination[]): LoginPlan {
-  const parent = (c.parent_name ?? '').trim()
+export function planLogin(c: Customer, dests: Destination[], reps: readonly string[]): LoginPlan {
+  const named = (c.parent_name ?? '').trim()
+  const sales_rep = reps.includes(named) ? named : null
+  const parent = sales_rep ? '' : named
   const stores: StorePlan[] = dests.length
     ? dests.map((d) => ({ destination_id: d.id, name: cleanStoreName([d.comp_name, d.department].filter(Boolean).join(' ')) || `配送先 ${d.id}`, pref: d.pref }))
     : [{ destination_id: null, name: selfStoreName(c), pref: c.pref }]
   const own = { seed_key: `c:${c.id}`, org_name: c.comp_name.trim() || c.department?.trim() || `会員 ${c.id}` }
-  if (parent && TEST_PARENTS.includes(parent)) return { customer_id: c.id, test: true, ...own, hq_name: null, stores }
+  if (parent && TEST_PARENTS.includes(parent)) return { customer_id: c.id, test: true, sales_rep, ...own, hq_name: null, stores }
   if (parent && !isCorpName(c.comp_name) && normName(c.comp_name) !== normName(parent)) {
-    return { customer_id: c.id, test: false, seed_key: `p:${parent}`, org_name: parent, hq_name: null, stores }
+    return { customer_id: c.id, test: false, sales_rep, seed_key: `p:${parent}`, org_name: parent, hq_name: null, stores }
   }
-  return { customer_id: c.id, test: false, ...own, hq_name: parent && normName(parent) !== normName(c.comp_name) ? parent : null, stores }
+  return { customer_id: c.id, test: false, sales_rep, ...own, hq_name: parent && normName(parent) !== normName(c.comp_name) ? parent : null, stores }
 }
 
 // =============================================================

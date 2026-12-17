@@ -6,7 +6,6 @@
  */
 import { createHash } from 'node:crypto'
 import { d1All, d1Batch } from '@/lib/d1/server-db'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { bcart, bcartAll, createdId, getProduct, getSetsOfProduct, MAKER_FIELD_ID, STOCK_VIEW_ID } from './bcart'
 import { DEDICATED_CATEGORY_IDS } from './constants'
 import { DpError, type DpCtx } from './errors'
@@ -14,7 +13,7 @@ import { checkPrice, priceRuleMessage, taxRateOf } from './pricing'
 import { emptyDraftData, type DraftData, type DraftSet, type DraftStatus, type ProductDraft, type ProductPlan } from './product-types'
 import { makerNames } from './makers'
 import { logEvent } from './service'
-import { setRow } from './sync'
+import { mirrorProduct } from './sync'
 import { uploadToS3 } from '@/lib/s3'
 
 const PRODUCT_MAKER_FIELD_ID = 4   // 商品のカスタム項目「メーカー」
@@ -236,11 +235,10 @@ export async function planDraft(id: number): Promise<ProductPlan> {
   }
 }
 
-async function refreshCopy(productId: number) {
+async function refreshCopy(productId: number, ctx: DpCtx) {
   try {
     const [p, sets] = await Promise.all([getProduct(productId), getSetsOfProduct(productId)])
-    const now = nowIso()
-    if (sets.length) await createAdminClient().from('dp_bcart_sets').upsert(sets.map((s) => setRow(s, p, now)))
+    await mirrorProduct(p, sets, { via: ctx.via, memberId: ctx.memberId })
   } catch (e) { console.warn('[dp] 商品の写しの更新に失敗', e) }
 }
 
@@ -282,7 +280,7 @@ export async function registerDraft(id: number, token: string, ctx: DpCtx) {
       }
     } catch (e) { failed.push(`${s.name}: ${e instanceof Error ? e.message : String(e)}`) }
   }
-  await refreshCopy(productId)
+  await refreshCopy(productId, ctx)
   await logEvent(ctx, failed.length ? 'product.register_partial' : 'product.register', {}, { draft_id: id, bcart_product_id: productId, name: d.name, sets: sets.length, failed, test })
   return {
     ok: !failed.length, bcart_product_id: productId, failed,
@@ -315,7 +313,7 @@ export async function publishDraft(id: number, visible: boolean, ctx: DpCtx) {
     }
   }
   await d1All('UPDATE dp_product_drafts SET published_at = ?, updated_at = ? WHERE id = ?', [visible ? nowIso() : null, nowIso(), id])
-  await refreshCopy(d.bcart_product_id)
+  await refreshCopy(d.bcart_product_id, ctx)
   await logEvent(ctx, visible ? 'product.publish' : 'product.unpublish', {}, { draft_id: id, bcart_product_id: d.bcart_product_id, name: d.name, test })
   return { ok: true, page_url: `https://youki-navi.com/product.php?id=${d.bcart_product_id}`, public_status: publicCheck, draft: await getDraft(id) }
 }

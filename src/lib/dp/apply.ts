@@ -20,16 +20,16 @@ import { createHash } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { bcart, BcartError, createdId, getProduct, getSetsOfProduct, MAKER_FIELD_ID, STOCK_VIEW_ID, type BcartProduct, type BcartSet, type BcartSpecialPrice } from './bcart'
 import { NEW_PAGE_DEFAULTS, SHEET_KINDS } from './constants'
-import { imagesIn } from './images'
+import { imagesIn, noteIn } from './images'
 import { loadScope } from './scope'
 import { DpError, type DpCtx } from './errors'
 import { getSheet, logEvent, type SheetDetail, type SheetLine } from './service'
-import { setRow } from './sync'
+import { mirrorProduct } from './sync'
 
 const idList = (s: string | null | undefined) => (s || '').split(',').map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0)
 /** 新しく作るページに必ず追加する会員（社内確認用）。既存ページの表示先は今のまま残す */
 const newPageIds = () => idList(process.env.DP_NEW_PAGE_CUSTOMER_IDS ?? '10000,10001')
-async function allowedIds(): Promise<'*' | Set<number>> {
+export async function allowedIds(): Promise<'*' | Set<number>> {
   const v = (process.env.DP_APPLY_ALLOWED_CUSTOMER_IDS ?? '12737').trim()
   if (v === '*') return '*'
   // ステージングでは、画面から追加したテスト用の会員にも反映できる
@@ -83,7 +83,10 @@ function linePricing(sheet: SheetDetail, line: SheetLine) {
   return { base, special, perStore }
 }
 
-export async function buildPlan(sheetId: number): Promise<Plan> {
+export const buildPlan = async (sheetId: number): Promise<Plan> => (await planWithLive(sheetId)).plan
+
+/** 差分と、そのとき読んだBカートの今の中身 */
+async function planWithLive(sheetId: number): Promise<{ plan: Plan; product: BcartProduct | null; liveSets: BcartSet[] }> {
   const sheet = await getSheet(sheetId)
   const ops: PlanOp[] = []
   const summary: string[] = []
@@ -187,7 +190,10 @@ export async function buildPlan(sheetId: number): Promise<Plan> {
     if (line.description != null && line.description !== (live.description ?? '')) {
       body.description = line.description
       const before = imagesIn(live.description).length, after = imagesIn(line.description).length
-      changes.push(before === after ? (after ? '画像・説明を変更' : '説明を変更') : after ? (before ? '画像を変更' : '画像を付ける') : '画像を外す')
+      const n0 = noteIn(live.description), n1 = noteIn(line.description)
+      if (n0 !== n1) changes.push(n1 ? `注意書き「${n1}」` : '注意書きを消す')
+      const same = imagesIn(live.description).join() === imagesIn(line.description).join()
+      if (n0 === n1 || !same) changes.push(before === after ? (after ? '画像・説明を変更' : '説明を変更') : after ? (before ? '画像を変更' : '画像を付ける') : '画像を外す')
     }
     if (!sameSpecial(live.special_price, fullSpecial)) {
       body.special_price = fullSpecial
@@ -230,12 +236,12 @@ export async function buildPlan(sheetId: number): Promise<Plan> {
   }
   if (!ops.length && !blocked) summary.push('Bカートと同じです。反映することはありません')
   const token = createHash('sha256').update(JSON.stringify({ sheetId, ops })).digest('hex').slice(0, 12)
-  return { sheet_id: sheetId, token, blocked, ops, summary, store_prices, warnings, unmanaged_sets }
+  return { plan: { sheet_id: sheetId, token, blocked, ops, summary, store_prices, warnings, unmanaged_sets }, product, liveSets }
 }
 
 export async function applyPlan(sheetId: number, token: string, ctx: DpCtx) {
   if (ctx.role !== 'admin') throw new DpError('Bカートへの反映は管理者のみできます', 403)
-  const plan = await buildPlan(sheetId)
+  const { plan, product, liveSets } = await planWithLive(sheetId)
   if (plan.blocked) throw new DpError(plan.blocked, 403)
   if (plan.token !== token) throw new DpError('確認したあとに内容が変わりました。もう一度確認してから反映してください', 409)
   if (!plan.ops.length) return { ok: true, plan, results: [], message: 'Bカートと同じです。反映することはありませんでした' }
@@ -243,6 +249,8 @@ export async function applyPlan(sheetId: number, token: string, ctx: DpCtx) {
   const db = createAdminClient()
   const sheet = (await db.from('dp_sheets').select('id, company_id, bcart_product_id').eq('id', sheetId).single()).data!
   let productId: number | null = sheet.bcart_product_id
+  // 反映の前に、いまの価格を履歴に残す（Bカートの管理画面で直されていた分を、この反映の人の変更にしないため）
+  if (product) await mirrorProduct(product, liveSets, { via: 'bcart' }).catch((e) => console.warn('[dp] 反映前の写しの更新に失敗', e))
   const results: Array<{ op: string; line_id?: number; ok: boolean; id?: number; error?: string }> = []
 
   for (const op of plan.ops) {
@@ -286,12 +294,11 @@ export async function applyPlan(sheetId: number, token: string, ctx: DpCtx) {
   await logEvent(ctx, status === 'ok' ? 'apply.ok' : `apply.${status}`, { company_id: sheet.company_id, sheet_id: sheetId },
     { bcart_product_id: productId, summary: plan.summary, failed })
 
-  // 検索用の写しも更新（失敗しても反映結果には影響させない）
+  // 検索用の写しと価格の履歴も更新（失敗しても反映結果には影響させない）
   if (productId) {
     try {
       const [p, sets] = await Promise.all([getProduct(productId), getSetsOfProduct(productId)])
-      const now = new Date().toISOString()
-      await db.from('dp_bcart_sets').upsert(sets.map((s) => setRow(s, p, now)))
+      await mirrorProduct(p, sets, { via: ctx.via, memberId: ctx.memberId })
     } catch (e) { console.warn('[dp] 写しの更新に失敗', e) }
   }
 

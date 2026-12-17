@@ -174,11 +174,11 @@ const handler = createMcpHandler(
 
     server.tool(
       'pages_update_line',
-      '商品の行のセット名・入数・送料込み/別・並び順・商品画像を直す。restore=true で外した行を戻す。image は pages_image_candidates の path（null で画像を外す）。',
+      '商品の行のセット名・入数・送料込み/別・並び順・商品画像・注意書き（note。1行。空文字で消す）を直す。restore=true で外した行を戻す。image は pages_image_candidates の path（null で画像を外す）。',
       {
         sheet_id: z.number().int(), line_id: z.number().int(), name: z.string().optional(), quantity: z.number().int().positive().optional(),
         freight: z.enum(['included', 'separate']).optional(), freight_maker: z.string().nullish(), sort: z.number().int().optional(), restore: z.boolean().optional(),
-        image: z.string().regex(/^\/[^"'<>\s]+$/).nullable().optional(),
+        image: z.string().regex(/^\/[^"'<>\s]+$/).nullable().optional(), note: z.string().max(200).regex(/^[^\r\n]*$/).optional(),
       },
       async ({ sheet_id, line_id, ...p }) => run(async () => { await updateLine(line_id, p, ctx(), sheet_id); return sheetOut(sheet_id) }),
     )

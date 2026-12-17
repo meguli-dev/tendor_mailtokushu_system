@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/pages/search-list'
 import { api, Crumbs, selectClass, sheetHref } from '@/components/pages/shared'
 import { OrgTypeBadge } from '@/components/pages/org-type'
+import { RepSetter } from '@/components/pages/sales-rep'
 import { cn } from '@/lib/utils'
 import type { hqOverview, orgDetail } from '@/lib/org/service'
 
@@ -135,6 +136,7 @@ export default function OrgPage({ params }: { params: Promise<{ id: string }> })
           {isHq ? `企業 ${d.children.length}・店舗 ${liveStores + d.children.reduce((a, c) => a + c.stores.length, 0)}・専用ページ ${allPages}` : `${d.org.pattern}・店舗 ${liveStores}・専用ページ ${d.pages.length}`}
         </p>
         {!isHq && <ParentSetter parent={d.parent} onSave={(parent) => patch({ parent })} />}
+        <RepSetter key={`${d.org.id}-${d.sales.rep}`} orgId={d.org.id} sales={d.sales} isHq={isHq} onSaved={setD} />
       </div>
 
       {/* 同じ種類の知らせは1つにまとめる */}

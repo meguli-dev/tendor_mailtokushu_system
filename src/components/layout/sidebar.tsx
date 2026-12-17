@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import {
-  Factory, FolderTree, Image, LayoutList, LayoutTemplate, LogOut, Mail, Package, Palette, Send, SlidersHorizontal, Users,
+  CalendarClock, Factory, FolderTree, History, Image, LayoutList, LayoutTemplate, LogOut, Mail, Package, Palette, Send, SlidersHorizontal, Tag, Users,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -38,6 +38,14 @@ const GROUPS: Group[] = [
       { href: '/products', label: '通常商品', icon: Package, match: (p) => p.startsWith('/products') && !p.startsWith('/products/makers') && !p.startsWith('/products/categories') },
       { href: '/products/categories', label: 'カテゴリ', icon: FolderTree, match: (p) => p.startsWith('/products/categories') },
       { href: '/products/makers', label: 'メーカー', icon: Factory, match: (p) => p.startsWith('/products/makers') },
+    ],
+  },
+  {
+    title: '価格',
+    items: [
+      { href: '/prices/reservations', label: '価格の予約', icon: CalendarClock, match: (p) => p.startsWith('/prices/reservations') },
+      { href: '/prices/history', label: '価格の履歴', icon: History, match: (p) => p.startsWith('/prices/history') },
+      { href: '/prices/costs', label: '卸価格', icon: Tag, match: (p) => p.startsWith('/prices/costs') },
     ],
   },
   {

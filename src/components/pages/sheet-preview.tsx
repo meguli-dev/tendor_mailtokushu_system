@@ -6,7 +6,7 @@ import { ImageOff } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { selectClass, storeLabel, yen } from '@/components/pages/shared'
 import { FREIGHT_LABEL } from '@/lib/dp/constants'
-import { imagesIn, imageUrl } from '@/lib/dp/images'
+import { imagesIn, imageUrl, noteIn, otherText } from '@/lib/dp/images'
 import type { SheetDetail } from '@/lib/dp/service'
 
 /** 専用ページのプレビュー：業務ポータルに入っている内容で、お客様にどう見えるかを出す（Bカートには何もしない） */
@@ -41,6 +41,7 @@ export function SheetPreview({ sheet, open, onOpenChange }: { sheet: SheetDetail
           {lines.map((l) => {
             const img = imagesIn(l.description)[0]
             const unit = priceOf(l)
+            const note = [noteIn(l.description), otherText(l.description)].filter((x) => x && x !== '0')
             return (
               <div key={l.id} className="flex items-center gap-4 border-b px-4 py-3 last:border-b-0">
                 <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded border bg-background">
@@ -49,6 +50,7 @@ export function SheetPreview({ sheet, open, onOpenChange }: { sheet: SheetDetail
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">{l.name}</div>
                   <div className="text-xs text-muted-foreground">入数 {l.quantity.toLocaleString()}{l.unit ?? ''}・{FREIGHT_LABEL[l.freight]}</div>
+                  {note.map((x, i) => <div key={i} className="mt-1 text-sm">{x}</div>)}
                 </div>
                 <div className="shrink-0 text-right">
                   {unit == null ? <span className="text-sm text-destructive">料金が未入力</span> : (

@@ -7,9 +7,10 @@ import { ChevronRight, Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { api, fmtDateTime, useMe } from '@/components/pages/shared'
+import { api, fmtDateTime, selectClass, useMe } from '@/components/pages/shared'
 import { SearchBox, Spinner } from '@/components/pages/search-list'
 import { OrgTypeBadge, ORG_TYPE_LABEL } from '@/components/pages/org-type'
+import { repLabel, SalesReps } from '@/components/pages/sales-rep'
 import type { counts, hqOverview, listOrgs, OrgType } from '@/lib/org/service'
 import type { listScope, ScopeCandidate } from '@/lib/dp/scope'
 
@@ -23,22 +24,26 @@ export default function OrgsPage() {
   const me = useMe()
   const [q, setQ] = useState('')
   const [type, setType] = useState<OrgType | ''>('')
+  const [rep, setRep] = useState('')
+  const [reps, setReps] = useState<string[]>([])
   const [data, setData] = useState<Data | null>(null)
   const [c, setC] = useState<Counts | null>(null)
   const [hq, setHq] = useState<Hq | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const load = useCallback(async (query: string, t: OrgType | '') => {
+  const load = useCallback(async (query: string, t: OrgType | '', r = '') => {
     setData(null)
     const sp = new URLSearchParams()
     if (query) sp.set('q', query)
     if (t) sp.set('type', t)
+    if (r) sp.set('rep', r)
     setData(await api<Data>(`/api/pages/orgs${sp.size ? `?${sp}` : ''}`).catch(() => null))
   }, [])
   const loadHq = useCallback(() => api<Hq>('/api/pages/orgs/hq', { silent: true }).then(setHq).catch(() => {}), [])
   useEffect(() => {
     load('', '')
     loadHq()
+    api<{ reps: string[] }>('/api/pages/reps', { silent: true }).then((r) => setReps(r.reps)).catch(() => {})
     api<Counts>('/api/pages/orgs/counts', { silent: true }).then(setC).catch(() => {})
   }, [load, loadHq])
 
@@ -49,12 +54,12 @@ export default function OrgsPage() {
       const r = await api<{ counts: Counts }>('/api/pages/orgs/sync', { method: 'POST', json: { initial }, silent: true })
       setC(r.counts)
       toast.success('読み込みました', { id: t })
-      load(q.trim(), type); loadHq()
+      load(q.trim(), type, rep); loadHq()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : '読み込めませんでした', { id: t })
     } finally { setBusy(false) }
   }
-  const pick = (t: OrgType | '') => { setType(t); load(q.trim(), t) }
+  const pick = (t: OrgType | '') => { setType(t); load(q.trim(), t, rep) }
   const empty = c && c.logins === 0
   const tally = data?.tally
   const filters: Array<{ key: OrgType | ''; label: string; n?: number }> = [
@@ -81,7 +86,7 @@ export default function OrgsPage() {
         )}
       </div>
 
-      {me?.role === 'admin' && <TestCustomers onChanged={(counts) => { if (counts) setC(counts); load(q.trim(), type); loadHq() }} />}
+      {me?.role === 'admin' && <TestCustomers onChanged={(counts) => { if (counts) setC(counts); load(q.trim(), type, rep); loadHq() }} />}
 
       {empty ? (
         <div className="space-y-3 rounded-lg border bg-background p-6 text-sm">
@@ -92,8 +97,8 @@ export default function OrgsPage() {
         </div>
       ) : (
         <>
-          {hq && hq.candidates.length > 0 && <HqCandidates hq={hq} onDone={() => { loadHq(); load(q.trim(), type) }} />}
-          <SearchBox q={q} setQ={setQ} onSearch={(v) => load(v, type)} placeholder="企業名・本部名・店舗名・専用ページ名・会員IDで探す" />
+          {hq && hq.candidates.length > 0 && <HqCandidates hq={hq} onDone={() => { loadHq(); load(q.trim(), type, rep) }} />}
+          <SearchBox q={q} setQ={setQ} onSearch={(v) => load(v, type, rep)} placeholder="企業名・本部名・店舗名・専用ページ名・会員IDで探す" />
           <div className="flex flex-wrap gap-1.5">
             {filters.map((f) => (
               <button key={f.key} onClick={() => pick(f.key)}
@@ -101,6 +106,12 @@ export default function OrgsPage() {
                 {f.label}{f.n !== undefined && <span className="ml-1.5 text-xs opacity-80">{f.n.toLocaleString()}</span>}
               </button>
             ))}
+            <select aria-label="営業担当で絞る" className={cn(selectClass, 'ml-auto h-8 w-48')} value={rep} onChange={(e) => { setRep(e.target.value); load(q.trim(), type, e.target.value) }}>
+              <option value="">営業担当：すべて</option>
+              <option value="none">営業担当が未入力</option>
+              {reps.map((r) => <option key={r} value={r}>担当：{r}</option>)}
+              <option value="na">担当：該当なし</option>
+            </select>
           </div>
           <div className="rounded-lg border bg-background">
             {!data && <Spinner />}
@@ -114,6 +125,7 @@ export default function OrgsPage() {
                   )}
                 </div>
                 {o.type === 'hq' && <div className="w-24 text-right text-sm">企業 {o.members}</div>}
+                <div className="w-28 text-right text-sm text-muted-foreground">担当 {repLabel(o.rep)}</div>
                 <div className="w-20 text-right text-sm">店舗 {o.stores}</div>
                 <div className="w-24 text-right text-sm">ページ {o.pages}</div>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -126,6 +138,7 @@ export default function OrgsPage() {
               {me?.role === 'admin' && <Link href="/pages" className="hover:underline">専用ページをページグループごとに一覧する（容器ナビからの取り込みもここ）</Link>}
             </div>
           )}
+          <SalesReps />
         </>
       )}
     </div>

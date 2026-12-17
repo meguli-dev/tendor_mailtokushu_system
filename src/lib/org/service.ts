@@ -14,8 +14,9 @@ import { DpError, type DpCtx } from '@/lib/dp/errors'
 import { syncCustomers } from '@/lib/dp/sync'
 import {
   candidatesFor, emailDomain, looksLikeAgent, normName, planLogin, sameOrgHints, telDigits, usableDomain,
-  type Customer, type Destination, type OrgFacts, type StorePlan,
+  type Customer, type Destination, type LoginPlan, type OrgFacts, type StorePlan,
 } from './match'
+import { adoptReps, inheritRep, repForNewLogin, repNames, repOfOrg, repRoot } from './reps'
 
 const now = () => new Date().toISOString()
 const norm = (s: string | null | undefined) => (s ?? '').normalize('NFKC').toLowerCase()
@@ -43,6 +44,9 @@ export async function syncBcart() {
   const customers = (await bcartAll<BcartCustomer>('customers', 'customers')).filter((c) => !scope || scope.has(c.id))
   const dests = (await bcartAll<BcartDestination>('other_addresses', 'other_addresses')).filter((d) => !scope || scope.has(d.customer_id))
   const t = now()
+  // 容器ナビで親会員ID（営業担当）が変わった会員を、上書きの前に見つけておく
+  const before = new Map((await d1All<{ id: number; parent_name: string | null }>('SELECT id, parent_name FROM dp_bcart_customers')).map((r) => [r.id, r.parent_name ?? '']))
+  const parent_changed = customers.filter((c) => before.has(c.id) && before.get(c.id) !== (c.parent_id ?? '')).map((c) => c.id)
   await syncCustomers(customers)
 
   const [{ n: prevC }] = await d1All<{ n: number }>('SELECT count(*) n FROM dp_bcart_customers WHERE gone_at IS NULL')
@@ -60,7 +64,7 @@ export async function syncBcart() {
   if (customers.length >= prevC * 0.9) stmts.push({ sql: 'UPDATE dp_bcart_customers SET gone_at = ? WHERE gone_at IS NULL AND synced_at < ?', params: [t, t] })
   if (dests.length >= prevD * 0.9) stmts.push({ sql: 'UPDATE dp_bcart_destinations SET gone_at = ? WHERE gone_at IS NULL AND synced_at < ?', params: [t, t] })
   await d1Batch(stmts)
-  return { customers: customers.length, destinations: dests.length }
+  return { customers: customers.length, destinations: dests.length, parent_changed }
 }
 
 async function loadCustomers(): Promise<Customer[]> {
@@ -79,8 +83,15 @@ async function loadDests(): Promise<Map<number, Destination[]>> {
 export async function registerInitial(ctx: DpCtx) {
   const [{ n }] = await d1All<{ n: number }>('SELECT count(*) n FROM dp_logins')
   if (n > 0) throw new DpError('最初の登録は済んでいます。新しい会員は「確認待ち」から登録してください')
-  const [customers, dests] = await Promise.all([loadCustomers(), loadDests()])
-  const plans = customers.map((c) => planLogin(c, dests.get(c.id) ?? []))
+  const [customers, dests, reps] = await Promise.all([loadCustomers(), loadDests(), repNames()])
+  const plans = customers.map((c) => planLogin(c, dests.get(c.id) ?? [], reps))
+  const r = await registerPlans(plans, ctx.memberId)
+  await markOnce(REPS_ADOPTED)   // 営業担当の会員も、ここで入っている
+  return { ...r, reps: await adoptReps(), ...(await refreshHints()) }
+}
+
+/** 割り当ての案のとおりに、企業・店舗・ログインを作る。自社の会員は「外す」にする */
+async function registerPlans(plans: LoginPlan[], memberId: number | null) {
   const live = plans.filter((p) => !p.test)
 
   const seeds = new Map<string, { name: string; hq: string | null }>()
@@ -90,13 +101,33 @@ export async function registerInitial(ctx: DpCtx) {
 
   const t = now()
   await d1Batch([
-    ...insertMany('INSERT INTO dp_logins (customer_id, org_id, status, confirmed_by, confirmed_at, notified_at)', 'ON CONFLICT (customer_id) DO NOTHING',
-      plans.map((p) => [p.customer_id, p.test ? null : orgId.get(p.seed_key)!, p.test ? 'test' : 'ok', ctx.memberId, t, t])),
+    ...insertMany('INSERT INTO dp_logins (customer_id, org_id, status, confirmed_by, confirmed_at, notified_at)', `ON CONFLICT (customer_id) DO UPDATE SET org_id = excluded.org_id, status = excluded.status, confirmed_by = excluded.confirmed_by, confirmed_at = excluded.confirmed_at WHERE dp_logins.status = 'test'`,
+      plans.map((p) => [p.customer_id, p.test ? null : orgId.get(p.seed_key)!, p.test ? 'test' : 'ok', memberId, t, t])),
     ...insertMany('INSERT INTO dp_stores (org_id, customer_id, destination_id, name, pref)', 'ON CONFLICT DO NOTHING',
       live.flatMap((p) => p.stores.map((s) => [orgId.get(p.seed_key)!, p.customer_id, s.destination_id, s.name, s.pref]))),
   ])
-  const hints = await refreshHints()
-  return { logins: plans.length, test: plans.length - live.length, orgs: seeds.size, stores: live.reduce((a, p) => a + p.stores.length, 0), ...hints }
+  return { logins: plans.length, test: plans.length - live.length, orgs: seeds.size, stores: live.reduce((a, p) => a + p.stores.length, 0) }
+}
+
+const REPS_ADOPTED = 'rep_logins_adopted'
+/** 1回だけの仕事が済んだ目印 */
+async function markOnce(key: string) {
+  await d1All('INSERT INTO dp_marks (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING', [key, now()])
+}
+/**
+ * 親会員が営業担当の会員は、前は「テスト用」として外していた。実際のお客様なので、1回だけ、企業と店舗に入れ直す。
+ * 名前に「テスト」がある会員は外したままにする。このあと人が「テスト用」にした会員には触らない
+ */
+async function adoptRepLogins() {
+  if ((await d1All('SELECT key FROM dp_marks WHERE key = ?', [REPS_ADOPTED])).length) return 0
+  const reps = await repNames()
+  const rows = (await d1All<Customer>(`SELECT c.id, c.comp_name, c.department, c.parent_name, c.pref, c.tel, c.email_domain FROM dp_logins l JOIN dp_bcart_customers c ON c.id = l.customer_id
+     WHERE l.status = 'test' AND c.gone_at IS NULL AND trim(c.parent_name) IN (SELECT name FROM dp_sales_reps)`))
+    .filter((c) => !/テスト|test/i.test(`${c.comp_name} ${c.department ?? ''}`.normalize('NFKC')))
+  const dests = await loadDests()
+  if (rows.length) await registerPlans(rows.map((c) => planLogin(c, dests.get(c.id) ?? [], reps)), null)
+  await markOnce(REPS_ADOPTED)
+  return rows.length
 }
 
 // =============================================================
@@ -110,7 +141,7 @@ export async function intake() {
      JOIN dp_logins l ON l.customer_id = d.customer_id AND l.status = 'ok' AND l.org_id IS NOT NULL
      LEFT JOIN dp_stores s ON s.customer_id = d.customer_id AND s.destination_id = d.id
      WHERE s.id IS NULL AND d.gone_at IS NULL`)
-  const plan = (d: (typeof newDests)[number]) => planLogin({ id: d.customer_id, comp_name: '', department: null, parent_name: null, pref: null, tel: null, email_domain: null }, [d]).stores[0]
+  const plan = (d: (typeof newDests)[number]) => planLogin({ id: d.customer_id, comp_name: '', department: null, parent_name: null, pref: null, tel: null, email_domain: null }, [d], []).stores[0]
   await d1Batch([
     ...insertMany('INSERT INTO dp_logins (customer_id, status)', 'ON CONFLICT (customer_id) DO NOTHING', fresh.map((c) => [c.id, 'pending'])),
     ...insertMany('INSERT INTO dp_stores (org_id, customer_id, destination_id, name, pref, status)', 'ON CONFLICT DO NOTHING',
@@ -125,12 +156,14 @@ export async function intake() {
 
 /** 取り込み → 確認待ちに入れる → 候補を作り直す（定時処理・「今すぐ取り込む」） */
 export async function syncAndIntake() {
-  const synced = await syncBcart()
+  const { parent_changed, ...synced } = await syncBcart()
   const [{ n }] = await d1All<{ n: number }>('SELECT count(*) n FROM dp_logins')
   if (n === 0) return { ...synced, initial_needed: true }
+  const rep_logins = await adoptRepLogins()
   const taken = await intake()
   const hints = await refreshHints()
-  return { ...synced, ...taken, ...hints, initial_needed: false }
+  const reps = await adoptReps(parent_changed)
+  return { ...synced, ...taken, ...hints, rep_logins, reps, initial_needed: false }
 }
 
 // =============================================================
@@ -165,6 +198,7 @@ export async function mergeOrgs(orgIds: number[]) {
     { sql: `UPDATE dp_stores SET org_id = ? WHERE org_id IN (${rp})`, params: [target, ...rest] },
     { sql: `UPDATE dp_orgs SET merged_into = ?, updated_at = ? WHERE id IN (${rp})`, params: [target, now(), ...rest] },
   ])
+  await inheritRep(target, rest)
   return target
 }
 
@@ -243,8 +277,8 @@ export async function counts() {
   return r
 }
 
-interface OrgRow { id: number; name: string; kind: 'normal' | 'agent'; hq_name: string | null; note: string | null; parent_id: number | null; is_hq: number }
-const ORG_COLS = 'id, name, kind, hq_name, note, parent_id, is_hq'
+interface OrgRow { id: number; name: string; kind: 'normal' | 'agent'; hq_name: string | null; note: string | null; parent_id: number | null; is_hq: number; sales_rep: string | null }
+const ORG_COLS = 'id, name, kind, hq_name, note, parent_id, is_hq, sales_rep'
 
 /** 発注のしかた（ログインの数から決まる） */
 export const patternOf = (kind: string, logins: number) => (kind === 'agent' ? '代わりに発注' : logins >= 2 ? '店舗ごとに発注' : '企業でまとめて発注')
@@ -255,8 +289,9 @@ export type OrgType = 'hq' | 'multi' | 'single'
 /**
  * 企業一覧。本部の下の企業は本部の行にまとめる（本部を開くと出る）。
  * q は企業名・本部・店舗名・専用ページ名・会員ID（本部の行は、下の企業の分も探す）。専用ページの多い順
+ * rep は営業担当で絞る（'none' = 未入力 / 'na' = 該当なし / 名前）
  */
-export async function listOrgs(q?: string, type?: OrgType, flat = false) {
+export async function listOrgs(q?: string, type?: OrgType, flat = false, rep?: string) {
   const [orgs, logins, stores, sheets, pageNames] = await Promise.all([
     d1All<OrgRow>(`SELECT ${ORG_COLS} FROM dp_orgs WHERE merged_into IS NULL`),
     d1All<{ org_id: number; customer_id: number; comp_name: string | null }>(`SELECT l.org_id, l.customer_id, c.comp_name FROM dp_logins l LEFT JOIN dp_bcart_customers c ON c.id = l.customer_id WHERE l.status = 'ok'`),
@@ -286,10 +321,12 @@ export async function listOrgs(q?: string, type?: OrgType, flat = false) {
     const t: OrgType = isHq ? 'hq' : a.stores >= 2 ? 'multi' : 'single'
     return {
       id: o.id, name: o.name, type: t, members: children.length, stores: storeCount, pages: pages.size, pattern: patternOf(o.kind, a.logins),
+      rep: o.parent_id && byId.has(o.parent_id) ? byId.get(o.parent_id)!.sales_rep : o.sales_rep,
       sample: isHq ? children.slice(0, 3).map((c) => c.name) : a.sample, _hay: hay.join(' '),
     }
   })
-  const hit = all.filter((r) => ws.every((w) => r._hay.includes(w)))
+  const repOk = (v: string | null) => !rep || (rep === 'none' ? v === null : rep === 'na' ? v === '' : v === rep)
+  const hit = all.filter((r) => repOk(r.rep) && ws.every((w) => r._hay.includes(w)))
   const tally = { hq: 0, multi: 0, single: 0 }
   hit.forEach((r) => { tally[r.type]++ })
   const rows = hit.filter((r) => !type || r.type === type)
@@ -387,6 +424,7 @@ export async function orgDetail(id: number) {
   return {
     org: { ...org, pattern: patternOf(org.kind, logins.length), type },
     parent: parent ?? null,
+    sales: await repOfOrg(id),
     children,
     logins: logins.map((l) => ({ ...l, gone: !!l.gone_at, store_count: storesOf(l.customer_id).length, page_count: pages.filter((p) => p.customer_ids.includes(l.customer_id)).length })),
     stores: stores.map((s) => ({ ...s, gone: !!s.gone_at, sheet_ids: uniq(assigned.get(s.id) ?? []) })),
@@ -442,34 +480,41 @@ export async function listStores(q?: string) {
 // =============================================================
 /** 確認待ち：新しい会員（割り当ての案つき）・増えた配送先・同じ企業かも・代行かも */
 export async function inbox() {
-  const [pending, facts, dests, orgNames, pendingStores, hints] = await Promise.all([
+  const [reps, pending, facts, dests, orgNames, pendingStores, hints] = await Promise.all([
+    repNames(),
     d1All<Customer & { status: string; bcart_created_at: string | null }>(
       `SELECT c.id, c.comp_name, c.department, c.parent_name, c.pref, c.tel, c.email_domain, c.bcart_created_at, l.status FROM dp_logins l
        JOIN dp_bcart_customers c ON c.id = l.customer_id WHERE l.status IN ('pending', 'hold') ORDER BY l.status DESC, c.id DESC`),
     orgFacts(), loadDests(),
-    d1All<{ id: number; name: string; seed_key: string | null }>('SELECT id, name, seed_key FROM dp_orgs'),
+    // rep は、その企業（本部があれば本部）の営業担当
+    d1All<{ id: number; name: string; seed_key: string | null; rep: string | null; is_hq: number; merged_into: number | null }>(
+      `SELECT o.id, o.name, o.seed_key, CASE WHEN p.id IS NULL THEN o.sales_rep ELSE p.sales_rep END rep, o.is_hq, o.merged_into FROM dp_orgs o LEFT JOIN dp_orgs p ON p.id = o.parent_id AND p.merged_into IS NULL`),
     d1All<{ id: number; name: string; pref: string | null; customer_id: number; org_id: number; org_name: string }>(
       `SELECT s.id, s.name, s.pref, s.customer_id, s.org_id, o.name org_name FROM dp_stores s JOIN dp_orgs o ON o.id = s.org_id WHERE s.status = 'pending' ORDER BY s.id DESC`),
     d1All<{ id: number; kind: string; strength: number; reasons: string; org_ids: string; status: string; note: string | null }>(
       `SELECT id, kind, strength, reasons, org_ids, status, note FROM dp_org_hints WHERE status IN ('open', 'escalated') ORDER BY status DESC, strength DESC, id LIMIT 400`),
   ])
   const nameOf = new Map(orgNames.map((o) => [o.id, o.name]))
+  const repOf = new Map(orgNames.map((o) => [o.id, o.rep]))
+  const hqRep = new Map(orgNames.filter((o) => o.is_hq && !o.merged_into).map((o) => [o.name, o.rep]))
   const bySeed = new Map(orgNames.filter((o) => o.seed_key).map((o) => [o.seed_key!, o]))
   const logins = pending.map((c) => {
-    const plan = planLogin(c, dests.get(c.id) ?? [])
+    const plan = planLogin(c, dests.get(c.id) ?? [], reps)
     const parentOrg = plan.seed_key.startsWith('p:') ? bySeed.get(plan.seed_key) : undefined
-    const cands = candidatesFor(c, facts).map((x) => ({ ...x, name: nameOf.get(x.org_id) ?? '' }))
+    const cands = candidatesFor(c, facts).map((x) => ({ ...x, name: nameOf.get(x.org_id) ?? '', rep: repOf.get(x.org_id) ?? null }))
     // 案：テスト用 → 外す / 親会員の企業がある → そこに追加 / 強い候補がある → そこに追加 / それ以外 → 新しい企業
     const join = parentOrg ? { org_id: parentOrg.id, name: parentOrg.name, reasons: ['親会員が同じ'] }
       : cands[0]?.strength === 3 ? { org_id: cands[0].org_id, name: cands[0].name, reasons: cands[0].reasons } : null
     return {
       customer_id: c.id, comp_name: c.comp_name, department: c.department, pref: c.pref, parent_name: c.parent_name, status: c.status, registered_at: c.bcart_created_at,
-      proposal: { action: plan.test ? 'test' as const : join ? 'join' as const : 'new' as const, org_id: join?.org_id ?? null, org_name: join?.name ?? plan.org_name, hq_name: plan.hq_name, reasons: join?.reasons ?? [], stores: plan.stores },
+      proposal: { action: plan.test ? 'test' as const : join ? 'join' as const : 'new' as const, org_id: join?.org_id ?? null, org_name: join?.name ?? plan.org_name, hq_name: plan.hq_name, reasons: join?.reasons ?? [], stores: plan.stores,
+        /** 容器ナビの親会員IDの欄に入っていた担当／追加先の企業の担当／新しい企業の本部の担当（決まっていなければ null） */
+        sales_rep: plan.sales_rep, join_rep: join ? repOf.get(join.org_id) ?? null : null, hq_rep: plan.hq_name ? hqRep.get(plan.hq_name) ?? null : null },
       candidates: cands,
     }
   })
   return {
-    logins, stores: pendingStores,
+    reps, logins, stores: pendingStores,
     hints: hints.map((h) => {
       const ids = JSON.parse(h.org_ids) as number[]
       return { id: h.id, kind: h.kind, strength: h.strength, status: h.status, note: h.note, reasons: JSON.parse(h.reasons) as string[], orgs: ids.map((i) => ({ id: i, name: nameOf.get(i) ?? `企業 ${i}` })) }
@@ -478,7 +523,7 @@ export async function inbox() {
 }
 
 /** 新しい会員にOKを出す：既存の企業に追加（org_id）か、新しい企業（org_name）。test で外す、hold で保留 */
-export async function decideLogin(ctx: DpCtx, input: { customer_id: number; action: 'ok' | 'test' | 'hold'; org_id?: number | null; org_name?: string | null; hq_name?: string | null; stores?: StorePlan[] }) {
+export async function decideLogin(ctx: DpCtx, input: { customer_id: number; action: 'ok' | 'test' | 'hold'; org_id?: number | null; org_name?: string | null; hq_name?: string | null; stores?: StorePlan[]; sales_rep?: string | null }) {
   const [login] = await d1All<{ status: string }>('SELECT status FROM dp_logins WHERE customer_id = ?', [input.customer_id])
   if (!login) throw new DpError('この会員は見つかりません', 404)
   if (login.status === 'ok') throw new DpError('この会員は登録済みです')
@@ -488,6 +533,11 @@ export async function decideLogin(ctx: DpCtx, input: { customer_id: number; acti
     return { ok: true }
   }
   let orgId = input.org_id ?? null
+  // 営業担当は必ず入れる。もう決まっている企業・本部に入れるときは、その担当になる
+  const decided = orgId ? (await repRoot(orgId)).sales_rep
+    : input.hq_name?.trim() ? (await d1All<{ sales_rep: string | null }>('SELECT sales_rep FROM dp_orgs WHERE name = ? AND merged_into IS NULL AND parent_id IS NULL ORDER BY is_hq DESC, id LIMIT 1', [input.hq_name.trim()]))[0]?.sales_rep ?? null : null
+  if (decided === null && input.sales_rep == null) throw new DpError('営業担当を選んでください。いないときは「該当なし」を選びます')
+  if (input.sales_rep && !(await repNames()).includes(input.sales_rep)) throw new DpError(`営業担当「${input.sales_rep}」は一覧にありません`)
   if (orgId) {
     if (!(await d1All('SELECT id FROM dp_orgs WHERE id = ?', [orgId])).length) throw new DpError('追加先の企業が見つかりません', 404)
   } else {
@@ -506,8 +556,9 @@ export async function decideLogin(ctx: DpCtx, input: { customer_id: number; acti
       `ON CONFLICT DO UPDATE SET org_id = excluded.org_id, name = excluded.name, status = 'ok'`,
       stores.map((s) => [orgId, input.customer_id, s.destination_id ?? null, s.name.trim(), s.pref ?? null, 1])),
   ])
+  const rep = await repForNewLogin(ctx, orgId, input.customer_id, input.sales_rep)
   await refreshHints()
-  return { ok: true, org_id: orgId }
+  return { ok: true, org_id: orgId, rep: rep?.rep ?? null, message: rep?.message ?? '' }
 }
 
 /** 増えた配送先（確認待ちの店舗）にOKを出す */
@@ -577,6 +628,7 @@ export async function setParent(_ctx: DpCtx, orgId: number, to: { id?: number | 
     { sql: 'UPDATE dp_orgs SET is_hq = 1 WHERE id = ?', params: [parentId] },
     { sql: 'UPDATE dp_orgs SET parent_id = ?, hq_name = ?, updated_at = ? WHERE id = ?', params: [parentId, parent.name, now(), orgId] },
   ])
+  await inheritRep(parentId, [orgId])
   return { ok: true, parent_id: parentId }
 }
 
@@ -642,6 +694,7 @@ export async function decideHq(ctx: DpCtx, input: { group_id: number; action: 'a
     stmts.push({ sql: `UPDATE dp_orgs SET parent_id = ?, hq_name = ?, updated_at = ? WHERE parent_id IS NULL AND is_hq = 0 AND id IN (${part.map(() => '?').join(',')})`, params: [parentId, parent.name, t, ...part] })
   }
   await d1Batch([...stmts, done])
+  await inheritRep(parentId, ids)
   void ctx
   return { ok: true, moved: ids.length, parent_id: parentId }
 }

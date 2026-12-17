@@ -37,8 +37,10 @@ export async function bcart<T = unknown>(method: 'GET' | 'POST' | 'PATCH', path:
     if (method === 'GET' && attempt < 4) { await sleep(2000 * attempt); return bcart(method, path, body, attempt + 1) }
     throw e
   }
-  if (method === 'GET' && (res.status === 429 || res.status >= 500) && attempt < 4) {
-    await sleep(res.status === 429 ? 30_000 : 3000 * attempt)
+  // 回数の上限（429）は受け付けられていないので、書き込みでもやり直してよい。枠は数分で戻るので、空くまで待つ
+  if (res.status === 429 && attempt < 14) { await sleep(30_000); return bcart(method, path, body, attempt + 1) }
+  if (method === 'GET' && res.status >= 500 && attempt < 4) {
+    await sleep(3000 * attempt)
     return bcart(method, path, body, attempt + 1)
   }
   const text = await res.text()
@@ -111,6 +113,7 @@ export interface BcartCustomer {
   address2: string | null
   tel: string | null
   price_group_id: number | null
+  agent_id?: number | null
   email?: string | null
   created_at?: string | null
 }

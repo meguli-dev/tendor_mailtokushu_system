@@ -95,7 +95,7 @@ export function LineImageDialog({ line, onOpenChange, onPick, onDescription }: {
 
           <details className="text-sm">
             <summary className="cursor-pointer text-muted-foreground">説明欄（HTML）を直接直す</summary>
-            <p className="mt-1 text-xs text-muted-foreground">画像の上の注意書き（容量・値上げのお知らせなど）もここに入っています。</p>
+            <p className="mt-1 text-xs text-muted-foreground">注意書き（1行）は、商品の一覧にある「注意書き」の欄で直せます。前から書いてある文章は、ここで直します。</p>
             <textarea className="mt-2 h-40 w-full rounded-md border bg-transparent p-2 font-mono text-xs" value={html} onChange={(e) => setHtml(e.target.value)} />
             <Button size="sm" variant="outline" disabled={saving || html === (line?.description ?? '')} onClick={() => run(() => onDescription(html))}>説明欄を保存</Button>
           </details>

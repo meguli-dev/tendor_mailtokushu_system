@@ -57,3 +57,28 @@ export function withoutImage(html: string | null | undefined): string {
     .replace(/<img\b[^>]*>/gi, '')
     .replace(/\n{3,}/g, '\n\n').trim()
 }
+
+// =============================================================
+// 注意書き（専用商品ごとの1行）。説明欄の中の決まった場所に入れる。ほかの文章・画像には触らない
+// =============================================================
+const NOTE_BLOCK = /<div class="set-note">([\s\S]*?)<\/div>\n?/i
+const escHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+const unescHtml = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, n: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' })[n]!)
+
+/** 説明欄に入っている注意書き。なければ空 */
+export function noteIn(html: string | null | undefined): string {
+  const m = NOTE_BLOCK.exec(html ?? '')
+  return m ? unescHtml(m[1].replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim() : ''
+}
+/** 注意書きを入れる・直す・消す（空にすると消える）。画像の上に出る */
+export function withNote(html: string | null | undefined, note: string): string {
+  const rest = (html ?? '').replace(new RegExp(NOTE_BLOCK.source, 'gi'), '')
+  // Bカートは &lt; を < に戻して保存するので、タグに化けないよう全角にしておく
+  const text = note.replace(/\s+/g, ' ').replace(/</g, '＜').replace(/>/g, '＞').trim()
+  if (!text) return rest
+  return `<div class="set-note">${escHtml(text)}</div>${rest.trim() ? `\n${rest}` : ''}`
+}
+/** 画像と注意書きのほかに、説明欄に書いてある文章（前からあるもの） */
+export function otherText(html: string | null | undefined): string {
+  return unescHtml((html ?? '').replace(new RegExp(NOTE_BLOCK.source, 'gi'), '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
+}

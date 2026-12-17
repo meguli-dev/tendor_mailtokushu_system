@@ -11,7 +11,8 @@ import { Input } from '@/components/ui/input'
 import { api, Crumbs, useGroupCrumbs, fmtDateTime, StatusBadge, Steps, storeLabel, useMe, yen } from '@/components/pages/shared'
 import { LineImageButton, LineImageDialog } from '@/components/pages/line-image'
 import { SheetPreview } from '@/components/pages/sheet-preview'
-import { hasOldDomain } from '@/lib/dp/images'
+import { PriceHistoryButton } from '@/components/prices/parts'
+import { hasOldDomain, noteIn, otherText } from '@/lib/dp/images'
 import { FREIGHT_LABEL, SHEET_KINDS, type Freight } from '@/lib/dp/constants'
 import type { Plan } from '@/lib/dp/apply'
 import type { CatalogHit, SheetDetail, SheetLine } from '@/lib/dp/service'
@@ -20,7 +21,7 @@ import { cn } from '@/lib/utils'
 const ACTION_LABEL: Record<string, string> = {
   'sheet.create': '専用ページを作成', 'sheet.update': '専用ページを変更', 'line.add': '商品を追加', 'line.update': '商品を変更（名前・送料・画像など）', 'line.fix_images': '旧ドメインの画像を直す', 'line.remove': '商品を外す',
   'sheet.hide': 'ページを非表示', 'sheet.show': 'ページを表示', 'sheet.refresh': 'Bカートから取り込み直し', 'sheet.move': 'ページグループを移動', 'sheet.copy': 'コピーして作成',
-  'price.set': '価格を変更', 'apply.ok': 'Bカートに反映', 'apply.partial': '反映（一部失敗）', 'apply.error': '反映失敗',
+  'price.set': '価格を変更', 'price.reserved': '予約した価格に切り替え', 'apply.ok': 'Bカートに反映', 'apply.partial': '反映（一部失敗）', 'apply.error': '反映失敗',
 }
 const VIA_LABEL: Record<string, string> = { screen: '画面', mcp: 'Claude', gpt: 'GPT', system: '自動' }
 
@@ -119,7 +120,7 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
           </Button>
           {s.bcart_product_id && (confirming === 'refresh'
             ? <span className="flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                中間DBの未反映の変更は消えます。
+                業務ポータルのまだ反映していない変更は消えます。
                 <Button size="sm" variant="outline" onClick={async () => { setConfirming(null); await act({ action: 'refresh' }); toast.success('Bカートの今の内容で取り込み直しました') }}>取り込み直す</Button>
                 <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>やめる</Button>
               </span>
@@ -183,7 +184,8 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
                   onName={(name) => act({ action: 'update_line', line_id: l.id, name })}
                   onFreight={(freight) => act({ action: 'update_line', line_id: l.id, freight })}
                   onRemove={() => act({ action: 'remove_line', line_id: l.id })}
-                  onImage={() => setImgLine(l)} />
+                  onImage={() => setImgLine(l)}
+                  onNote={(note) => act({ action: 'update_line', line_id: l.id, note })} />
               ))}
               {active.length === 0 && <tr><td colSpan={5 + others.length} className="p-4 text-sm text-muted-foreground">下の「商品を追加」で、通常ページの商品を探して追加してください。</td></tr>}
               {removed.map((l) => (
@@ -330,14 +332,16 @@ export default function SheetPage({ params, searchParams }: { params: Promise<{ 
   )
 }
 
-function LineRow({ line, lists, onName, onFreight, onRemove, onImage }: {
+function LineRow({ line, lists, onName, onFreight, onRemove, onImage, onNote }: {
   line: SheetLine
   lists: Array<{ id: number; name: string; is_default: boolean }>
   onName: (v: string) => void
   onFreight: (v: Freight) => void
   onRemove: () => void
   onImage: () => void
+  onNote: (v: string) => void
 }) {
+  const other = otherText(line.description)
   return (
     <tr className="border-b last:border-b-0">
       <td className="px-3 py-1.5">
@@ -345,7 +349,9 @@ function LineRow({ line, lists, onName, onFreight, onRemove, onImage }: {
           <LineImageButton description={line.description} onClick={onImage} />
           <div className="min-w-0">
             <EditableText value={line.name} onSave={onName} />
-            <div className="text-xs text-muted-foreground">{line.maker_code}{line.bcart_set_id ? `・セット ${line.bcart_set_id}` : '・未反映'}</div>
+            <div className="text-xs text-muted-foreground">{line.maker_code}{line.bcart_set_id ? `・セット ${line.bcart_set_id}` : '・未反映'}{line.bcart_set_id && <PriceHistoryButton setId={line.bcart_set_id} label="価格の履歴" />}</div>
+            <NoteInput key={noteIn(line.description)} value={noteIn(line.description)} onSave={onNote} />
+            {other && other !== '0' && <div className="mt-0.5 max-w-md truncate text-xs text-muted-foreground" title={other}>前からの説明：{other}</div>}
           </div>
         </div>
       </td>
@@ -363,6 +369,17 @@ function LineRow({ line, lists, onName, onFreight, onRemove, onImage }: {
       ))}
       <td className="px-2 py-1.5"><Button variant="ghost" size="sm" title="外す" onClick={onRemove}><X className="h-4 w-4" /></Button></td>
     </tr>
+  )
+}
+
+/** 注意書き（1行）。容器ナビの、この商品の画像の上に出る。反映で効く */
+function NoteInput({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+  const [v, setV] = useState(value)
+  const commit = () => { if (v.trim() !== value) onSave(v.trim()) }
+  return (
+    <input aria-label="注意書き" maxLength={200} value={v} placeholder="注意書き（なければ空のまま）" onChange={(e) => setV(e.target.value)} onBlur={commit}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setV(value) }}
+      className={cn('mt-1 h-7 w-full max-w-md rounded border px-2 text-xs', value ? 'bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200' : 'border-dashed bg-transparent')} />
   )
 }
 

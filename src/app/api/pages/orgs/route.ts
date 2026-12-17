@@ -5,5 +5,5 @@ import { listOrgs, type OrgType } from '@/lib/org/service'
 export async function GET(request: Request) {
   const sp = new URL(request.url).searchParams
   const t = sp.get('type')
-  return withDp(() => listOrgs(sp.get('q') ?? undefined, t === 'hq' || t === 'multi' || t === 'single' ? (t as OrgType) : undefined, sp.get('flat') === '1'))
+  return withDp(() => listOrgs(sp.get('q') ?? undefined, t === 'hq' || t === 'multi' || t === 'single' ? (t as OrgType) : undefined, sp.get('flat') === '1', sp.get('rep') ?? undefined))
 }

@@ -15,7 +15,7 @@ import { DpError, type DpCtx } from './errors'
 import { priceRuleMessage } from './pricing'
 import { bcart, type BcartSet } from './bcart'
 import { imageCandidates, isOwnHosted } from './image-candidates'
-import { fixOldDomain, hasOldDomain, withImage, withoutImage } from './images'
+import { fixOldDomain, hasOldDomain, withImage, withNote, withoutImage } from './images'
 
 const db = () => createAdminClient()
 
@@ -303,7 +303,7 @@ export async function createSheet(companyId: number, input: { name?: string; kin
     company_id: companyId, name: (input.name?.trim() || `${company.name}　様`), kind: input.kind ?? 'page', created_by: ctx.memberId,
   }).select('id').single(), '専用ページの作成') as { id: number }
   if (ids.length) await db().from('dp_sheet_stores').insert(ids.map((i) => ({ sheet_id: sheet.id, customer_id: i })))
-  await logEvent(ctx, 'sheet.create', { company_id: companyId, sheet_id: sheet.id }, { name: input.name, kind: input.kind, customer_ids: ids })
+  await logEvent(ctx, 'sheet.create', { company_id: companyId, sheet_id: sheet.id }, { name: input.name?.trim() || `${company.name}　様`, kind: input.kind, customer_ids: ids })
   return getSheet(sheet.id)
 }
 
@@ -381,6 +381,7 @@ async function resolvePriceLists(companyId: number, input: PriceInput | undefine
 export interface AddLineInput {
   source_set_id: number
   name?: string
+  note?: string                // 注意書き（1行）
   image?: string | null        // 商品画像のパス。省略時は同じ商品の画像を自動で探す。null で画像なし
   prices?: PriceInput          // 省略時は標準 = 通常ページの単価
   freight?: Freight
@@ -416,7 +417,7 @@ export async function addLines(sheetId: number, items: AddLineInput[], ctx: DpCt
       quantity: s.quantity ?? 1, unit: s.unit, maker_code: s.maker_code,
       shipping_group_id: s.shipping_group_id ?? 1, shipping_size: s.shipping_size ?? 0, tax_type_id: s.tax_type_id ?? 1,
       freight, freight_maker: it.freight_maker ?? null, sort: (sort += 10),
-      description: imageOf.get(s.id) ? withImage('', imageOf.get(s.id)!) : null,
+      description: withNote(imageOf.get(s.id) ? withImage('', imageOf.get(s.id)!) : '', it.note ?? '') || null,
     }).select('id').single(), '行の追加') as { id: number }
     const prices = await resolvePriceLists(sheet.company_id, it.prices)
     // 料金は価格グループで持つ。同じページグループで同じ商品に料金が入っていれば、それを引き継ぐ（無ければ標準は通常ページの単価）
@@ -447,7 +448,7 @@ async function lineWithSheet(lineId: number, sheetId?: number) {
   return line
 }
 
-export async function updateLine(lineId: number, patch: { name?: string; quantity?: number; freight?: Freight; freight_maker?: string | null; sort?: number; restore?: boolean; image?: string | null; description?: string }, ctx: DpCtx, sheetId?: number) {
+export async function updateLine(lineId: number, patch: { name?: string; quantity?: number; freight?: Freight; freight_maker?: string | null; sort?: number; restore?: boolean; image?: string | null; note?: string; description?: string }, ctx: DpCtx, sheetId?: number) {
   const line = await lineWithSheet(lineId, sheetId)
   const freight = patch.freight ?? line.freight
   const fields: Record<string, unknown> = { updated_at: new Date().toISOString() }
@@ -459,10 +460,12 @@ export async function updateLine(lineId: number, patch: { name?: string; quantit
   if (patch.restore) fields.removed_at = null
   // 画像: image にパス → 差し替え / null → 外す。description は説明欄のHTMLを丸ごと直すとき
   if (patch.description !== undefined) fields.description = patch.description
-  else if (patch.image !== undefined) {
-    assertImage(patch.image)
-    const cur = await currentDescription(line)
-    fields.description = patch.image ? withImage(cur, patch.image) : withoutImage(cur)
+  else if (patch.image !== undefined || patch.note !== undefined) {
+    if (patch.image) assertImage(patch.image)
+    let cur = await currentDescription(line)
+    if (patch.image !== undefined) cur = patch.image ? withImage(cur, patch.image) : withoutImage(cur)
+    if (patch.note !== undefined) cur = withNote(cur, patch.note)   // 注意書き（1行）。空にすると消える
+    fields.description = cur
   }
   await db().from('dp_sheet_lines').update(fields).eq('id', lineId)
   await touchSheet(line.sheet_id)
@@ -512,12 +515,14 @@ export async function setPrices(sheetId: number, entries: Array<{ line_id: numbe
   const lineIds = new Set(lineRows.map((l) => l.id))
   const lineInfo = new Map(lineRows.map((l) => [l.id, { name: l.name, quantity: l.quantity, tax_type_id: l.tax_type_id, prices: new Map(l.dp_prices.map((p) => [p.price_list_id, Number(p.unit_price)])) }]))
   const defaultList = must(await db().from('dp_price_lists').select('id').eq('company_id', sheet.company_id).eq('is_default', true).maybeSingle(), '標準価格グループ') as { id: number }
+  const changes: Array<{ line_id: number; name: string; price_list_id: number; before: number | null; after: number | null }> = []
   for (const e of entries) {
     if (!lineIds.has(e.line_id)) throw new DpError(`この専用ページの行ではありません: ${e.line_id}`)
     const line = lineInfo.get(e.line_id)!
     for (const [pl, v] of await resolvePriceLists(sheet.company_id, e.prices)) {
       // 新しく入れる料金は、値付けの決まりに合うものだけ（前と同じ値はそのまま通す）
       if (v != null && v !== line.prices.get(pl)) { const msg = priceRuleMessage(v, line.quantity, line.tax_type_id); if (msg) throw new DpError(`${line.name}: ${msg}`) }
+      if ((line.prices.get(pl) ?? null) !== v) changes.push({ line_id: e.line_id, name: line.name, price_list_id: pl, before: line.prices.get(pl) ?? null, after: v })
       if (v == null) {
         if (pl === defaultList.id) throw new DpError('標準の価格は消せません')
         await db().from('dp_prices').delete().eq('line_id', e.line_id).eq('price_list_id', pl)
@@ -527,7 +532,7 @@ export async function setPrices(sheetId: number, entries: Array<{ line_id: numbe
     }
   }
   await touchSheet(sheetId)
-  await logEvent(ctx, 'price.set', { company_id: sheet.company_id, sheet_id: sheetId }, { entries })
+  await logEvent(ctx, 'price.set', { company_id: sheet.company_id, sheet_id: sheetId }, { entries, changes })
   return getSheet(sheetId)
 }
 

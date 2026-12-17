@@ -1,20 +1,33 @@
 'use client'
 
 /* eslint-disable @next/next/no-img-element -- 容器ナビの画像をそのまま見せる */
-import { use, useEffect, useState } from 'react'
+import { use, useCallback, useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { api, Crumbs, fmtDateTime, yen } from '@/components/pages/shared'
+import { api, Crumbs, fmtDateTime, useMe, yen } from '@/components/pages/shared'
+import { PriceHistoryButton, ReserveButton, yen2 } from '@/components/prices/parts'
 import { imageUrl } from '@/lib/dp/images'
 import type { getRegularProduct } from '@/lib/dp/regular-products'
+import type { listReservations } from '@/lib/dp/reserve'
 
 type Data = Awaited<ReturnType<typeof getRegularProduct>>
 
-/** 通常商品の中身（いまは見るだけ。Bカートから取り込んだ内容） */
+type Reserved = Awaited<ReturnType<typeof listReservations>>
+
+/** 通常商品の中身。価格だけは、ここから今すぐ・日時を決めて変えられる。ほかはBカートの管理画面で直す */
 export default function RegularProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const [d, setD] = useState<Data | null>(null)
   const [missing, setMissing] = useState(false)
-  useEffect(() => { api<Data>(`/api/pages/regular-products/${id}`, { silent: true }).then(setD).catch(() => setMissing(true)) }, [id])
+  const me = useMe()
+  const [reserved, setReserved] = useState<Reserved['rows']>([])
+  const load = useCallback(async () => {
+    try {
+      const r = await api<Data>(`/api/pages/regular-products/${id}`, { silent: true })
+      setD(r)
+      setReserved((await api<Reserved>(`/api/pages/prices/reservations?set_ids=${r.sets.map((s) => s.id).join(',')}`, { silent: true })).rows)
+    } catch { setMissing(true) }
+  }, [id])
+  useEffect(() => { load() }, [load])
 
   if (missing) return <p className="p-10 text-center text-sm text-muted-foreground">通常商品が見つかりません。</p>
   if (!d) return <div className="flex justify-center p-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
@@ -50,6 +63,7 @@ export default function RegularProductPage({ params }: { params: Promise<{ id: s
                 <th className="px-3 py-2 text-right font-medium">販売価格（税抜）</th>
                 <th className="px-3 py-2 text-right font-medium">載っている専用ページ</th>
                 <th className="px-4 py-2 text-left font-medium">状態</th>
+                <th className="px-4 py-2" />
               </tr>
             </thead>
             <tbody>
@@ -58,10 +72,16 @@ export default function RegularProductPage({ params }: { params: Promise<{ id: s
                   <td className="px-4 py-2">{s.name}<div className="text-xs text-muted-foreground">セット {s.id}</div></td>
                   <td className="px-3 py-2">{s.maker_code || '—'}</td>
                   <td className="px-3 py-2 text-right">{s.quantity ?? ''}</td>
-                  <td className="px-3 py-2 text-right">{yen(s.unit_price)}</td>
+                  <td className="px-3 py-2 text-right">{yen(s.unit_price)}
+                    {reserved.filter((r) => r.set_id === s.id).map((r) => <div key={r.id} className="whitespace-nowrap text-xs text-primary">{fmtDateTime(r.run_at)} から {yen2(r.unit_price)}</div>)}
+                  </td>
                   <td className="px-3 py-2 text-right">{s.unit_price != null && s.quantity ? yen(Math.round(Number(s.unit_price) * s.quantity * 100) / 100) : ''}</td>
                   <td className="px-3 py-2 text-right">{s.pages || '—'}</td>
                   <td className="px-4 py-2">{s.flag === '表示' ? '公開中' : '非表示'}</td>
+                  <td className="px-4 py-2"><div className="flex justify-end gap-1">
+                    <PriceHistoryButton setId={s.id} />
+                    {me?.role === 'admin' && <ReserveButton canNow target={{ kind: 'set', set_id: s.id }} title={s.name} current={s.unit_price == null ? null : Number(s.unit_price)} quantity={s.quantity} taxTypeId={s.tax_type_id} onDone={load} />}
+                  </div></td>
                 </tr>
               ))}
             </tbody>
@@ -69,7 +89,7 @@ export default function RegularProductPage({ params }: { params: Promise<{ id: s
         </div>
       </section>
 
-      <p className="text-xs text-muted-foreground">この通常商品はBカートで登録されたものです。いまは内容を見るだけで、直すのはBカートの管理画面です。</p>
+      <p className="text-xs text-muted-foreground">価格は「価格を変える」から、今すぐか、日時を決めて変えられます。名前・画像・カテゴリなど、価格のほかを直すのはBカートの管理画面です。</p>
     </div>
   )
 }

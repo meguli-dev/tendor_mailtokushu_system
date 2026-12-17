@@ -12,6 +12,7 @@ const input = z.discriminatedUnion('type', [
     type: z.literal('login'), customer_id: z.number().int().positive(), action: z.enum(['ok', 'test', 'hold']),
     org_id: z.number().int().positive().nullable().optional(), org_name: z.string().nullable().optional(), hq_name: z.string().nullable().optional(),
     stores: z.array(store).optional(),
+    sales_rep: z.string().max(100).nullable().optional(),   // '' = 該当なし
   }),
   z.object({ type: z.literal('store'), store_id: z.number().int().positive(), name: z.string().nullable().optional() }),
   z.object({ type: z.literal('hint'), hint_id: z.number().int().positive(), answer: z.enum(['different', 'escalate', 'agent', 'not_agent']), note: z.string().nullable().optional() }),

@@ -19,6 +19,7 @@ import { getProduct, getSetsOfProduct, makerCodeOf, type BcartSpecialPrice } fro
 import { DEDICATED_CATEGORY_IDS } from './constants'
 import { DpError, type DpCtx } from './errors'
 import { getSheet, logEvent } from './service'
+import { mirrorProduct } from './sync'
 
 const db = () => createAdminClient()
 const idList = (s: string | null | undefined) => (s || '').split(',').map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0)
@@ -203,6 +204,7 @@ export async function refreshSheet(sheetId: number, ctx: DpCtx) {
   if (!sheet.bcart_product_id) throw new DpError('まだBカートに反映していない専用ページです')
   const [p, sets] = await Promise.all([getProduct(sheet.bcart_product_id), getSetsOfProduct(sheet.bcart_product_id)])
   if (p.category_id != null && !DEDICATED_CATEGORY_IDS.includes(p.category_id)) throw new DpError(`Bカートの商品 ${p.id} は専用ページのカテゴリではありません`)
+  await mirrorProduct(p, sets, { via: 'bcart' }).catch((e) => console.warn('[dp] 写しの更新に失敗', e))
   await writePage(sheetId, sheet.company_id, { id: p.id, name: p.name, category_id: p.category_id, flag: p.flag, visible_customer_id: p.visible_customer_id },
     sets.map((s) => ({ ...s, maker_code: makerCodeOf(s.customs) })), { dropUnapplied: true })
   await logEvent(ctx, 'sheet.refresh', { company_id: sheet.company_id, sheet_id: sheetId }, { bcart_product_id: p.id, sets: sets.length })

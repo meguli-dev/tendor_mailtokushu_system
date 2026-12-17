@@ -24,7 +24,7 @@ export async function runCompanyAction(companyId: number, a: z.infer<typeof comp
 export async function runSheetAction(sheetId: number, a: z.infer<typeof sheetActionSchema>, ctx: DpCtx) {
   switch (a.action) {
     case 'add_lines': return addLines(sheetId, a.items, ctx)
-    case 'update_line': { const { line_id, name, quantity, freight, freight_maker, sort, restore, image, description } = a; await updateLine(line_id, { name, quantity, freight, freight_maker, sort, restore, image, description }, ctx, sheetId); break }
+    case 'update_line': { const { line_id, name, quantity, freight, freight_maker, sort, restore, image, note, description } = a; await updateLine(line_id, { name, quantity, freight, freight_maker, sort, restore, image, note, description }, ctx, sheetId); break }
     case 'remove_line': await removeLine(a.line_id, ctx, sheetId); break
     case 'set_prices': return setPrices(sheetId, a.entries, ctx)
     case 'set_hidden': return setSheetHidden(sheetId, a.hidden, ctx)

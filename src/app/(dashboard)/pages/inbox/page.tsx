@@ -5,8 +5,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NotifyRecipients } from '@/components/pages/notify-recipients'
+import { RepSelect, repLabel } from '@/components/pages/sales-rep'
 import { Spinner } from '@/components/pages/search-list'
 import { api, fmtDate } from '@/components/common/utils'
+import { toast } from 'sonner'
 import type { inbox } from '@/lib/org/service'
 
 type Data = Awaited<ReturnType<typeof inbox>>
@@ -14,20 +16,24 @@ type Login = Data['logins'][number]
 type Hint = Data['hints'][number]
 
 /** 新しい会員：割り当ての案を見て、OKを出す */
-function LoginCard({ l, onDone }: { l: Login; onDone: () => void }) {
+function LoginCard({ l, reps, onDone }: { l: Login; reps: string[]; onDone: () => void }) {
   // 'new' = 新しい企業 / 数字 = その企業に追加
   const [target, setTarget] = useState<'new' | number>(l.proposal.action === 'join' && l.proposal.org_id ? l.proposal.org_id : 'new')
   const [orgName, setOrgName] = useState(l.proposal.action === 'join' ? l.comp_name : l.proposal.org_name)
   const [stores, setStores] = useState(l.proposal.stores)
   const [busy, setBusy] = useState(false)
+  const [rep, setRep] = useState<string | null>(l.proposal.sales_rep)
   const options = [
-    ...(l.proposal.action === 'join' && l.proposal.org_id ? [{ org_id: l.proposal.org_id, name: l.proposal.org_name, reasons: l.proposal.reasons }] : []),
+    ...(l.proposal.action === 'join' && l.proposal.org_id ? [{ org_id: l.proposal.org_id, name: l.proposal.org_name, reasons: l.proposal.reasons, rep: l.proposal.join_rep }] : []),
     ...l.candidates.filter((c) => c.org_id !== l.proposal.org_id),
   ]
+  // 追加先の企業（か本部）の担当がもう決まっていれば、それに合わせる
+  const decided = target === 'new' ? l.proposal.hq_rep : options.find((o) => o.org_id === target)?.rep ?? null
   const send = async (action: 'ok' | 'test' | 'hold') => {
     setBusy(true)
     try {
-      await api('/api/pages/inbox', { method: 'POST', json: { type: 'login', customer_id: l.customer_id, action, org_id: target === 'new' ? null : target, org_name: target === 'new' ? orgName : null, hq_name: target === 'new' ? l.proposal.hq_name : null, stores } })
+      const r = await api<{ message?: string }>('/api/pages/inbox', { method: 'POST', json: { type: 'login', customer_id: l.customer_id, action, org_id: target === 'new' ? null : target, org_name: target === 'new' ? orgName : null, hq_name: target === 'new' ? l.proposal.hq_name : null, stores, sales_rep: decided === null ? rep : null } })
+      if (action === 'ok') toast.success(`登録しました${r.message ? `。${r.message}` : ''}`, { duration: 8000 })
       onDone()
     } catch { setBusy(false) }
   }
@@ -57,8 +63,14 @@ function LoginCard({ l, onDone }: { l: Login; onDone: () => void }) {
           <Input key={s.destination_id ?? 'self'} value={s.name} onChange={(e) => setStores(stores.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} className="h-8 max-w-sm" />
         ))}
       </div>
+      <div className="space-y-1.5 text-sm">
+        <div className="text-xs font-medium text-muted-foreground">営業担当（必ず選びます）</div>
+        {decided !== null
+          ? <p>{repLabel(decided)}<span className="ml-2 text-xs text-muted-foreground">{target === 'new' ? '本部' : 'この企業'}の担当に合わせます</span></p>
+          : <div className="flex flex-wrap items-center gap-2"><RepSelect value={rep} reps={reps} onChange={setRep} />{rep === null ? <span className="text-xs text-amber-700">選ぶと登録できます。いないときは「該当なし」</span> : target !== 'new' && <span className="text-xs text-muted-foreground">「{options.find((o) => o.org_id === target)?.name}」全体の担当になります</span>}</div>}
+      </div>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={busy} onClick={() => send('ok')}>この内容で登録</Button>
+        <Button size="sm" disabled={busy || (decided === null && rep === null)} onClick={() => send('ok')}>この内容で登録</Button>
         {l.status !== 'hold' && <Button size="sm" variant="outline" disabled={busy} onClick={() => send('hold')}>保留</Button>}
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => send('test')}>テスト用なので外す</Button>
       </div>
@@ -117,7 +129,7 @@ export default function InboxPage() {
       {d.logins.length > 0 && (
         <section className="space-y-2">
           <h2 className="font-semibold">新しい会員 {d.logins.length}件</h2>
-          <div className="rounded-lg border bg-background">{d.logins.map((l) => <LoginCard key={l.customer_id} l={l} onDone={load} />)}</div>
+          <div className="rounded-lg border bg-background">{d.logins.map((l) => <LoginCard key={l.customer_id} l={l} reps={d.reps} onDone={load} />)}</div>
         </section>
       )}
 

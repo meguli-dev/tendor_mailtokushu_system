@@ -8,10 +8,10 @@ import { getCompany, logEvent } from './service'
 import { checkPrice, priceRuleMessage } from './pricing'
 import { codeOf, productKey } from './views'
 
-interface LineRow { id: number; sheet_id: number; sheet_name: string; name: string; quantity: number; maker_code: string | null; tax_type_id: number }
+export interface LineRow { id: number; sheet_id: number; sheet_name: string; name: string; quantity: number; maker_code: string | null; tax_type_id: number }
 
 /** 同じ商品でも入数が違えば別の行にする */
-const rowKey = (l: { maker_code: string | null; name: string; quantity: number }) => `${productKey(l)}|${l.quantity}`
+export const rowKey = (l: { maker_code: string | null; name: string; quantity: number }) => `${productKey(l)}|${l.quantity}`
 
 async function groupLines(companyId: number) {
   return d1All<LineRow>(
@@ -97,7 +97,7 @@ export async function setGroupPrice(companyId: number, key: string, priceListId:
     // 単価が変わったページだけ「未反映の変更あり」にする
     for (const sid of new Set(changed.map((l) => l.sheet_id))) stmts.push({ sql: 'UPDATE dp_sheets SET updated_at = ? WHERE id = ?', params: [now, sid] })
     await d1Batch(stmts)
-    await logEvent(ctx, 'price.set', { company_id: companyId }, { key, price_list_id: priceListId, unit_price: value, line_ids: changed.map((l) => l.id) })
+    await logEvent(ctx, 'price.set', { company_id: companyId }, { key, name: lines[0].name, price_list_id: priceListId, unit_price: value, line_ids: changed.map((l) => l.id), before: changed.map((l) => priceOf.get(l.id) ?? null) })
   }
   return priceTable(companyId)
 }

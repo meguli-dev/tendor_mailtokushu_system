@@ -17,8 +17,9 @@
   },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "tendor-portal" }],
   "images": { "binding": "IMAGES" },
+  // 1時間ごとに価格の予約、朝に商品セットの読み直し（価格の変更を見つける）
   // 毎朝6時（JST）に会員・配送先の読み込み（worker.ts の CRON_ROUTES と対応）。ステージングは上の会員だけ
-  "triggers": { "crons": ["0 21 * * *"] },
+  "triggers": { "crons": ["0 21 * * *", "35 21 * * *", "0 * * * *"] },
   "limits": { "cpu_ms": 300000 },
   "observability": { "enabled": true }
 }
