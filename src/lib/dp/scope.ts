@@ -38,8 +38,6 @@ export const envLabel = () => (process.env.PORTAL_ENV_LABEL ?? '').trim()
 // =============================================================
 // テスト用の会員を画面から追加する（ステージングだけ）
 // =============================================================
-const looksTest = (s: string | null | undefined) => /テスト|test/i.test((s ?? '').normalize('NFKC'))
-
 export interface ScopeCandidate {
   customer_id: number; comp_name: string; department: string | null; parent_name: string | null; pref: string | null
   ok: boolean; reason: string | null
@@ -55,10 +53,8 @@ export async function checkScopeCustomer(customerId: number): Promise<ScopeCandi
   } catch { /* 下で「見つかりません」にする */ }
   if (!c) throw new DpError(`会員 ${customerId} が容器ナビに見つかりません`, 404)
   const scope = await loadScope()
-  const reason = scope?.has(c.id) ? 'すでに追加されています'
-    // 実際のお客様を誤って入れないための歯止め：会社名か部署名に「テスト」（test）がある会員だけ
-    : !(looksTest(c.comp_name) || looksTest(c.department)) ? '会社名か部署名に「テスト」がありません。実際のお客様の会員は追加できません。テスト用の会員なら、容器ナビで会社名に「テスト」を入れてからやり直してください'
-    : null
+  // 会員の名前ではテスト用かどうか分からない（会員情報に「テスト」とは入れない）。追加する前に、画面で会社名を見て人が確かめる
+  const reason = scope?.has(c.id) ? 'すでに追加されています' : null
   return { customer_id: c.id, comp_name: c.comp_name ?? '', department: c.department ?? null, parent_name: c.parent_id ?? null, pref: c.pref ?? null, ok: !reason, reason }
 }
 

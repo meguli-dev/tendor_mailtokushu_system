@@ -185,7 +185,7 @@ function TestCustomers({ onChanged }: { onChanged: (counts?: Counts) => void }) 
     <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
       <div>
         <div className="font-medium">テスト用の会員</div>
-        <p className="text-xs text-muted-foreground">ステージングでは、ここにある会員だけを容器ナビから読み込みます。テスト用の会員を容器ナビで作ったら、会員IDを入れて追加してください（会社名か部署名に「テスト」がある会員だけ追加できます）。</p>
+        <p className="text-xs text-muted-foreground">ステージングでは、ここにある会員だけを容器ナビから読み込みます。テスト用の会員を容器ナビで作ったら、会員IDを入れて追加してください。実際のお客様の会員は追加しないでください。</p>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {scope.customers.map((s) => (
@@ -205,7 +205,10 @@ function TestCustomers({ onChanged }: { onChanged: (counts?: Counts) => void }) 
           <div><span className="font-mono text-xs">{found.customer_id}</span> <span className="font-medium">{found.comp_name || '（会社名なし）'}</span>{found.department && <span> {found.department}</span>}
             <span className="ml-2 text-xs text-muted-foreground">{[found.pref, found.parent_name && `親会員 ${found.parent_name}`].filter(Boolean).join('・')}</span></div>
           {found.ok
-            ? <Button size="sm" disabled={busy} onClick={add}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}この会員を追加する</Button>
+            ? <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">テスト用の会員か、会社名を見て確かめてから追加してください。</p>
+                <Button size="sm" disabled={busy} onClick={add}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}この会員を追加する</Button>
+              </div>
             : <p className="text-destructive">{found.reason}</p>}
         </div>
       )}
