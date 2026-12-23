@@ -80,11 +80,14 @@ export async function listScope() {
   const added = await d1All<{ customer_id: number; comp_name: string }>('SELECT customer_id, comp_name FROM dp_sync_scope ORDER BY customer_id').catch(() => [])
   const names = await d1All<{ id: number; comp_name: string; department: string | null }>('SELECT id, comp_name, department FROM dp_bcart_customers').catch(() => [])
   const nameOf = new Map(names.map((n) => [n.id, [n.comp_name, n.department].filter(Boolean).join(' ')]))
+  // 確認待ち（OKを出す前）の会員は、まだ企業の一覧に並ばない。画面でそれと分かるように返す
+  const logins = await d1All<{ customer_id: number; status: string }>('SELECT customer_id, status FROM dp_logins').catch(() => [])
+  const waiting = new Set(logins.filter((l) => l.status === 'pending' || l.status === 'hold').map((l) => l.customer_id))
   return {
     enabled: true as const,
     customers: [
-      ...base.map((id) => ({ customer_id: id, name: nameOf.get(id) ?? '', fixed: true })),
-      ...added.filter((a) => !base.includes(a.customer_id)).map((a) => ({ customer_id: a.customer_id, name: nameOf.get(a.customer_id) || a.comp_name, fixed: false })),
+      ...base.map((id) => ({ customer_id: id, name: nameOf.get(id) ?? '', fixed: true, waiting: waiting.has(id) })),
+      ...added.filter((a) => !base.includes(a.customer_id)).map((a) => ({ customer_id: a.customer_id, name: nameOf.get(a.customer_id) || a.comp_name, fixed: false, waiting: waiting.has(a.customer_id) })),
     ],
   }
 }

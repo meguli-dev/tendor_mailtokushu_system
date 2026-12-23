@@ -171,7 +171,7 @@ function TestCustomers({ onChanged }: { onChanged: (counts?: Counts) => void }) 
     try {
       const r = await post<{ scope: Scope; counts: Counts }>('add', found.customer_id)
       setScope(r.scope); setFound(null); setId('')
-      toast.success('追加しました。下の一覧に出ます', { id: t })
+      toast.success('追加しました。「確認待ち」で「この内容で登録」を押すと、企業の一覧に並びます', { id: t })
       onChanged(r.counts)
     } catch (e) { toast.dismiss(t); throw e }
   })
@@ -185,12 +185,13 @@ function TestCustomers({ onChanged }: { onChanged: (counts?: Counts) => void }) 
     <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
       <div>
         <div className="font-medium">テスト用の会員</div>
-        <p className="text-xs text-muted-foreground">ステージングでは、ここにある会員だけを容器ナビから読み込みます。テスト用の会員を容器ナビで作ったら、会員IDを入れて追加してください。実際のお客様の会員は追加しないでください。</p>
+        <p className="text-xs text-muted-foreground">ステージングでは、ここにある会員だけを容器ナビから読み込みます。テスト用の会員を容器ナビで作ったら、会員IDを入れて追加してください。追加した会員は、まず「確認待ち」に入ります。そこで営業担当を選んで「この内容で登録」を押すと、企業の一覧に並びます（「テスト用なので外す」を押すと並びません）。実際のお客様の会員は追加しないでください。</p>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {scope.customers.map((s) => (
           <span key={s.customer_id} className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1">
             <span className="font-mono text-xs">{s.customer_id}</span>{s.name && <span>{s.name}</span>}
+            {s.waiting && <Link href="/pages/inbox" className="rounded bg-amber-200 px-1.5 text-xs text-amber-900 underline">確認待ち</Link>}
             {!s.fixed && <button className="text-xs text-muted-foreground underline hover:text-destructive" disabled={busy} onClick={() => remove(s.customer_id)}>外す</button>}
           </span>
         ))}
